@@ -1,6 +1,7 @@
 import { validarMatrizPrototipo, FUNCOES_MATRIZ } from './catalog/matrizPrototipo';
 import { validarRespostaCaderno, type ValoresCaderno } from './cadernoCria';
 import type { AlteracaoIntercambio, DocumentoIntercambio } from './intercambioMarkdown';
+import { PARECER_GRUPOS } from './catalog/parecerComplementar';
 
 const objeto=(v:unknown):v is Record<string,unknown>=>Boolean(v)&&typeof v==='object'&&!Array.isArray(v);
 const mesmasChaves=(v:unknown, nomes:string[])=>objeto(v)&&Object.keys(v).length===nomes.length&&nomes.every(n=>Object.hasOwn(v,n));
@@ -18,6 +19,16 @@ export function validarAlteracoesIntercambio(documento:DocumentoIntercambio, alt
         if(!nome||resto.length||!mesmasChaves(a.proposto,['atuacao','experiencia','criticidade','interesse','observacoes','externo'])) throw new Error('Campos da Matriz inválidos.');
         const p=a.proposto as Record<string,unknown>;
         validarMatrizPrototipo({organizacaoId:documento.organizacaoId,diagnosticoId:documento.diagnosticoId,funcaoId:id,nomeFuncao:nome,atuacao:p.atuacao as string|null,experiencia:p.experiencia as string|null,criticidade:p.criticidade as string|null,interesse:p.interesse as string|null,observacoes:p.observacoes as string|null,externo:p.externo as string|null});
+      }else if(tipo==='parecer'&&a.secao==='resumo'){
+        if(resto.length||!['sintese','capacidades','fragilidades','pontosPrioritarios','consideracoesTecnicas'].includes(id)||!textoNulo(a.proposto)||typeof a.proposto==='string'&&a.proposto.length>20000)throw new Error('Campo do resumo inválido.');
+      }else if(tipo==='parecer_campo'&&a.secao==='resumo'){
+        const outro=id.endsWith('__outro');
+        const campo=PARECER_GRUPOS.flatMap(g=>g.campos).find(c=>c.id===(outro?id.slice(0,-7):id));
+        if(resto.length||!campo||outro&&!campo.permiteOutro)throw new Error('Pergunta do resumo inválida.');
+        const v=a.proposto;
+        if(outro||campo.tipo==='texto'){if(!textoNulo(v)||typeof v==='string'&&v.length>20000)throw new Error('Texto inválido.');}
+        else if(campo.tipo==='unica'){if(v!==null&&(typeof v!=='string'||!campo.opcoes?.some(o=>o.valor===v)))throw new Error('Opção inválida.');}
+        else if(v!==null&&(!Array.isArray(v)||v.some(x=>typeof x!=='string'||!campo.opcoes?.some(o=>o.valor===x))||new Set(v).size!==v.length))throw new Error('Seleções inválidas.');
       }else if(tipo==='caderno'){
         if(resto.length!==1||!mesmasChaves(a.proposto,['valor','selecoes','relato','fonte','respondentes']))throw new Error('Campos da resposta inválidos.');
         validarRespostaCaderno(id,resto[0],a.proposto as unknown as ValoresCaderno);

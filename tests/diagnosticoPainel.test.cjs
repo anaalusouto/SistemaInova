@@ -118,12 +118,12 @@ test('gráfico agrupa funções por leitura e preserva campos ausentes', () => {
   assert.match(html, /data-label="Avaliação"/);
   assert.doesNotMatch(html, /Como a leitura da Matriz é calculada/);
 });
-test('filtro de grupo atualiza tabela, contagem e seleção da função', () => {
+test('tabela reúne os grupos e permite selecionar uma função', () => {
   const p = painel();
-  elementos(p.render()).find(e => e.type === 'button' && e.props.children === 'Mercado').props.onClick();
   const filtrado = p.render(); const html = renderToStaticMarkup(filtrado);
   assert.match(html, /Lacuna crítica: 20 funções/);
-  assert.doesNotMatch(html, /Representação e articulação institucional|Sem posição no quadro/);
+  assert.match(html, /Representação e articulação institucional/);
+  assert.doesNotMatch(html, /Sem posição no quadro/);
   elementos(filtrado).find(e => e.type === 'button' && e.props.className === 'diagnostico-funcao' && React.Children.toArray(e.props.children).some(c => c.props?.children === 'F14')).props.onClick();
   assert.equal(p.selecionada(), 'F14');
 });

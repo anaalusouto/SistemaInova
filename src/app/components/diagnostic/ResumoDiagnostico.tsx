@@ -66,7 +66,7 @@ function DimensoesResumo({
       {parte === 'grafico' && <figure className="resumo-cartao resumo-grafico">
         <figcaption>
           <h5>Prioridades por dimensão</h5>
-          <p className="resumo-etiqueta">{rotulo}</p>
+          <p className="resumo-etiqueta">{rotulo}{ordenadas.every(d => d.media === null) && ' · Sem nota calculável'}</p>
           <p>
             Quanto menor a nota, maior a prioridade de análise. Notas iguais compartilham a mesma
             ordem.
@@ -325,7 +325,7 @@ export function ResumoDiagnostico({
   const capacidades = parecer.data?.capacidades || textoCaderno("E02");
   const fragilidades = parecer.data?.fragilidades || textoCaderno("D01");
   const sintese = parecer.data?.sintese;
-  const cartoesPrioridade = diagnosticoAgromel
+  const cartoesPrioridade = diagnosticoAgromel && estrategicas.length === 0
     ? PRIORIDADES_AGROMEL.map(p => ({ codigo: p.codigo, titulo: p.titulo, resumo: p.resultado, campos: { resultado: p.resultado, obstaculo: p.obstaculo, apoio: p.apoio, publico: p.publico, dimensoes: p.dimensoes }, valor: '', relato: '', respondentes: '', etiqueta: 'Referência histórica' }))
     : prioridadesExibidas.map(r => {
         const campos = camposDaPrioridade([r.resposta.valor, r.resposta.relato].filter(Boolean).join('\n'));
@@ -363,23 +363,23 @@ export function ResumoDiagnostico({
       <section className="resumo-secao-conclusao-geral" aria-label="Conclusão geral do mapeamento">
         <p className="diagnostico-sobretitulo">Resumo do diagnóstico</p>
         <h4>Conclusão geral</h4>
-        <p className="resumo-sintese">{diagnosticoAgromel
+        <p className="resumo-sintese">{trechoExecutivo(sintese) || (diagnosticoAgromel
           ? 'A AGROMEL possui experiências produtivas e oportunidades de diversificação, mas seu fortalecimento depende, sobretudo, da consolidação da gestão coletiva, do engajamento dos cooperados e da capacidade de sustentar economicamente suas operações atuais e futuras.'
-          : sintese?.trim() || 'Não registrado no parecer técnico.'}</p>
+          : 'Não registrado no parecer técnico.')}</p>
       </section>
       <section className="resumo-secao-destaques" aria-label="Destaque principal e principal fragilidade transversal">
         <div className="resumo-duas-colunas">
           <article className="resumo-cartao resumo-potencial">
             <h5><Sprout size={20} aria-hidden="true" /> Destaque Principal</h5>
-            <p>{diagnosticoAgromel
+            <p>{capacidades?.trim() || (diagnosticoAgromel
               ? 'Experiência com o mel e existência de uma base produtiva de beneficiamento já operante. A cooperativa tem um trabalho histórico e recorrente de articulação institucional, que disponibiliza uma rede de parceiros para atuar em necessidades coletivas.'
-              : capacidades?.trim() || 'Não registrado no parecer técnico.'}</p>
+              : 'Não registrado no parecer técnico.')}</p>
           </article>
           <article className="resumo-cartao resumo-fragilidade">
             <h5><AlertTriangle size={20} aria-hidden="true" /> Principal fragilidade transversal</h5>
-            <p>{diagnosticoAgromel
+            <p>{fragilidades?.trim() || (diagnosticoAgromel
               ? 'Dificuldade de converter iniciativas e esforços individuais em processos coletivos regulares, com responsabilidades, acompanhamento e participação.'
-              : fragilidades?.trim() || 'Não registrado no parecer técnico.'}</p>
+              : 'Não registrado no parecer técnico.')}</p>
           </article>
         </div>
       </section>
@@ -423,6 +423,7 @@ export function ResumoDiagnostico({
           {cartoesPrioridade.map(p => <button type="button" key={p.codigo} className="resumo-cartao resumo-prioridade resumo-prioridade-botao" onClick={() => setPrioridadeAberta(p.codigo)}>
             <strong>{p.titulo}</strong>
             <span>{trechoExecutivo(p.resumo, 150) || 'Detalhes não registrados.'}</span>
+            {p.etiqueta === 'Aguardando confirmação' && <span>{p.etiqueta}</span>}
             <span className="resumo-prioridade-link">Ver detalhes</span>
           </button>)}
         </div>
@@ -436,6 +437,12 @@ export function ResumoDiagnostico({
       </section>
       <div className="resumo-prioridades-detalhes">{diagnosticoAgromel ? <PrioridadesDimensionaisHistoricasAgromel parte="detalhes" onConsultarIeo={onConsultarIeo} /> : <DimensoesResumo parte="detalhes" dimensoes={resultado.porDimensao.map(d => ({ ...d, codigos: DIMENSOES_IEO_CADERNO.find(item => item.id === d.dimensaoId)?.codigos }))} onConsultarIeo={onConsultarIeo} rotulo={emRevisao ? 'Em revisão' : 'Síntese das respostas'} />}</div>
       </div>
+      <section aria-label="Metodologia, vínculos e pendências" className="resumo-cartao">
+        <h4>Metodologia e situação dos dados</h4>
+        {emRevisao && <p>Diagnóstico em revisão. {resultado.geral === null ? 'O IEO atual está sem nota calculável.' : 'Há informações aguardando confirmação.'}</p>}
+        {resultado.geral !== null && resultado.respondidas < resultado.total && <p>Resultado Parcial; as respostas ainda não certificam a validação técnica.</p>}
+        {pendencias.map(r => <p key={r.codigo}>Pendência · código:{r.codigo} · {r.resposta.valor || r.resposta.relato}</p>)}
+      </section>
       {prioridadeSelecionada && <PopupDetalhe titulo={prioridadeSelecionada.titulo} descricao={`${prioridadeSelecionada.codigo} · ${prioridadeSelecionada.etiqueta}`} aoFechar={() => setPrioridadeAberta(null)}>
         <div className="resumo-prioridade space-y-4">
           <dl>{[['resultado','Resultado desejado'],['obstaculo','Obstáculo'],['apoio','Apoio necessário'],['publico','Público beneficiado'],['dimensoes','Dimensões vinculadas']].map(([chave, label]) => <div key={chave}><dt>{label}</dt><dd>{prioridadeSelecionada.campos[chave as keyof typeof prioridadeSelecionada.campos] || 'Não discriminado no registro.'}</dd></div>)}</dl>

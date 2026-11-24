@@ -38,7 +38,6 @@ export function TabelaEncaminhamentos({
 }) {
   const { projects, projectsLoading } = useStore();
   const [filtro, setFiltro] = useState<Origem | "Todas">("Todas");
-  const [colunas, setColunas] = useState<"origem" | "acompanhamento">("origem");
   const [atividadeId, setAtividadeId] = useState<string | null>(null);
   const [riscoId, setRiscoId] = useState<string | null>(null);
   const plano = encaminhamentosDoPlano(projects, org.id).filter(
@@ -93,13 +92,12 @@ export function TabelaEncaminhamentos({
     <>
       <div className="flex flex-wrap items-center gap-3 pb-3 text-xs">
         <label>Origem <select aria-label="Filtrar origem" className="rounded border bg-card p-1.5" value={filtro} onChange={e => setFiltro(e.target.value as typeof filtro)}><option>Todas</option><option>Plano de trabalho</option><option>Riscos</option><option>Outros</option></select></label>
-        <label>Colunas <select className="rounded border bg-card p-1.5" value={colunas} onChange={e => setColunas(e.target.value as typeof colunas)}><option value="origem">Origem</option><option value="acompanhamento">Acompanhamento</option></select></label>
       </div>
       <div className="rounded-xl border bg-card">
-        <table data-grupo={colunas} className="encaminhamentos-grade w-full table-fixed text-left text-sm" aria-label="Encaminhamentos">
+        <table className="encaminhamentos-grade w-full table-fixed text-left text-sm" aria-label="Encaminhamentos">
           <thead>
             <tr className="border-b bg-muted/30">
-              {(colunas === "origem" ? ["Origem", "Vínculo", "Ação", "Status", "Ações"] : ["Origem", "Ação", "Prazo", "Status", "Ações"]).map((c) => (
+              {["Origem", "Vínculo", "Ação", "Prazo", "Status", "Ações"].map((c) => (
                 <th className="p-3" key={c}>
                   {c}
                 </th>
@@ -124,7 +122,6 @@ export function TabelaEncaminhamentos({
                     <th scope="row" className="p-3 font-medium">
                       {r.origem}
                     </th>
-                  {colunas === "origem" && (
                     <td className="p-3">
                       {r.enc?.origem?.tipo === "contato" ? (
                         <button
@@ -139,15 +136,14 @@ export function TabelaEncaminhamentos({
                         r.vinculo
                       )}
                     </td>
-                  )}
                   <td className="p-3">
                     <button className="text-left hover:underline" onClick={r.abrir}>
                       {r.acao}
                     </button>
                   </td>
-                  {colunas === "acompanhamento" && <td className="p-3">
+                  <td className="p-3">
                     {r.prazo ? formatDateOnly(r.prazo) : "Não informado"}
-                  </td>}
+                  </td>
                   <td className="p-3">{r.status}</td>
                   <td className="p-3">
                     {r.enc && !readOnly && (
@@ -169,7 +165,7 @@ export function TabelaEncaminhamentos({
             })}
             {!registros.length && (
               <tr>
-                <td colSpan={colunas === "origem" ? 5 : 6} className="p-8 text-center text-muted-foreground">
+                <td colSpan={6} className="p-8 text-center text-muted-foreground">
                   {projectsLoading
                     ? "Carregando encaminhamentos…"
                     : "Nenhum encaminhamento neste filtro."}

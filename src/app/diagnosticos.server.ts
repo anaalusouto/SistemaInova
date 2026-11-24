@@ -972,16 +972,17 @@ export const getDadosCompletosDiagnostico = createServerFn({ method: 'GET' })
 
 async function carregarIntercambio(organizacaoId:string, diagnosticoId:string):Promise<DocumentoIntercambio> {
   const db=await getAdmin();
-  const [diagnostico,matriz,caderno,produtos,categorias]=await Promise.all([
+  const [diagnostico,matriz,caderno,produtos,categorias,parecer]=await Promise.all([
     db.from('diagnosticos').select('id').eq('id',diagnosticoId).eq('comunidade_id',organizacaoId).maybeSingle(),
     db.from('diagnostico_matriz').select('*').eq('diagnostico_id',diagnosticoId),
     db.from('diagnostico_caderno_respostas').select('*').eq('diagnostico_id',diagnosticoId),
     db.from('diagnostico_produtos').select('*').eq('diagnostico_id',diagnosticoId),
     db.from('diagnostico_cesta_categorias').select('*').eq('diagnostico_id',diagnosticoId),
+    db.from('diagnostico_parecer').select('*').eq('diagnostico_id',diagnosticoId).maybeSingle(),
   ]);
   if(diagnostico.error||!diagnostico.data)throw new Error('O mapeamento não pertence à organização selecionada.');
-  for(const resultado of [matriz,caderno,produtos,categorias])if(resultado.error)throw new Error(mensagemMapeamento(resultado.error));
-  return montarMapeamentoIntercambio({organizacaoId,diagnosticoId,matriz:(matriz.data??[]).map(mapMatrizResposta),caderno:caderno.data??[],produtos:(produtos.data??[]).map(mapProdutoRow),categorias:(categorias.data??[]).map((r:any)=>({id:r.id,diagnosticoId:r.diagnostico_id,nome:r.nome}))});
+  for(const resultado of [matriz,caderno,produtos,categorias,parecer])if(resultado.error)throw new Error(mensagemMapeamento(resultado.error));
+  return montarMapeamentoIntercambio({organizacaoId,diagnosticoId,matriz:(matriz.data??[]).map(mapMatrizResposta),caderno:caderno.data??[],produtos:(produtos.data??[]).map(mapProdutoRow),categorias:(categorias.data??[]).map((r:any)=>({id:r.id,diagnosticoId:r.diagnostico_id,nome:r.nome})),parecer:mapParecer(parecer.data,diagnosticoId)});
 }
 async function assinaturaIntercambio(documento:DocumentoIntercambio):Promise<string>{
   const segredo=process.env.SUPABASE_SERVICE_ROLE_KEY;

@@ -9,7 +9,7 @@ function load(file,mocks,cache=new Map()) {
 }
 function nodes(node,predicate) {
   if(!node||typeof node!=='object')return [];
-  return [...(predicate(node)?[node]:[]),...[node.props?.children].flat(Infinity).flatMap(c=>nodes(c,predicate))];
+  return [...(predicate(node)?[node]:[]),...[node.props?.children,node.props?.cabecalho].flat(Infinity).flatMap(c=>nodes(c,predicate))];
 }
 const one=(tree,predicate)=>{const encontrados=nodes(tree,predicate);assert.equal(encontrados.length,1);return encontrados[0];};
 function ambiente(importacao=null) {
@@ -87,7 +87,7 @@ test('criar do zero apresenta exatamente 21 funções e todos os campos de respo
 test('preencher, salvar, reabrir e editar restaura os dados confirmados na aplicação sem duplicar',()=>{
   const a=ambiente(),e=a.abrir();e.render();funcao(e);
   for(const [label,value] of [['Atuação','Viabiliza'],['Experiência','Inicial'],['Criticidade atual','3'],['Interesse em desenvolvimento','4'],['Observação','Relato manual'],['Externo','Parceiro local']])preencher(e,label,value);
-  salvar(e);assert.equal(nodes(e.render(),n=>n.type==='form').length,0);
+  salvar(e);assert.equal(nodes(e.render(),n=>n.type==='form').length,1);
   const registro=a.banco.get('org-a:diag-a')[0];assert.equal(registro.observacoes,'Relato manual');assert.equal(registro.externo,'Parceiro local');
   const reaberto=a.abrir();funcao(reaberto);clicar(reaberto,'Editar');
   assert.equal(registro.nomeFuncao,'Representação e articulação institucional');
@@ -102,24 +102,26 @@ test('falha mantém o formulário preenchido; cancelar não grava; outra aplica�
   a.simularFalha(true);salvar(e);assert.equal(one(e.render(),n=>n.type==='textarea'&&n.props.value==='Rascunho ainda não salvo').props.value,'Rascunho ainda não salvo');assert.equal(a.banco.size,0);
   assert.match(one(e.render(),n=>n.props?.role==='alert').props.children,/Suas alterações continuam visíveis/);
   a.simularFalha(false);salvar(e);assert.equal(a.banco.get('org-a:diag-a')[0].observacoes,'Rascunho ainda não salvo');assert.equal(nodes(e.render(),n=>n.props?.role==='alert').length,0);
-  clicar(e,'Editar');preencher(e,'Observação','Alteração cancelada');
-  clicar(e,'Cancelar');assert.equal(a.banco.get('org-a:diag-a')[0].observacoes,'Rascunho ainda não salvo');assert.equal(nodes(e.render(),n=>n.type==='form').length,0);
+  preencher(e,'Observação','Alteração cancelada');
+  clicar(e,'Cancelar alterações pendentes');assert.equal(a.banco.get('org-a:diag-a')[0].observacoes,'Rascunho ainda não salvo');assert.equal(nodes(e.render(),n=>n.type==='form').length,0);
   const outra=a.abrir('org-a','diag-b'),outraOrg=a.abrir('org-b','diag-c');assert.notEqual(e.key,outra.key);assert.notEqual(e.key,outraOrg.key);
   for(const entrada of [outra,outraOrg]){entrada.render();funcao(entrada);assert.equal(nodes(entrada.render(),n=>n.type==='textarea'&&n.props.value!=='').length,0);}
 });
 test('estado Revisada existe antes do salvamento e volta para Em edição quando um valor muda',()=>{
-  const a=ambiente(),e=a.abrir();e.render();
+  const {interpretarTextoMatriz}=load('src/app/diagnostic/importarMatriz.ts',{});
+  const dados=interpretarTextoMatriz('F01\nAtuação: Executa\nExperiência: Inicial');
+  const a=ambiente({id:'i1',dados,origem:{nomeArquivo:'origem.pdf'},pendentes:['F01'],estado:'pendente'}),e=a.abrir();e.render();
   const estado=()=>one(e.render(),n=>typeof n.props?.onSelecionar==='function').props.linhas.find(l=>l.id==='F01').estado;
-  assert.equal(estado(),'A preencher');funcao(e);assert.equal(estado(),'Em edição');preencher(e,'Atuação','Executa');clicar(e,'Revisar valores');
+  preencher(e,'Observação','Conferido');one(e.render(),n=>n.type==='input'&&n.props.type==='checkbox').props.onChange({target:{checked:true}});
   assert.equal(estado(),'Revisada');assert.equal(a.gravacoes.length,0);assert.ok(one(e.render(),n=>n.props?.['aria-label']==='Valores revisados da função F01'));
-  preencher(e,'Observação','Valor alterado após revisar');assert.equal(estado(),'Em edição');clicar(e,'Revisar valores');salvar(e);assert.equal(estado(),'Revisada');
+  preencher(e,'Observação','Valor alterado após revisar');assert.notEqual(estado(),'Revisada');one(e.render(),n=>n.type==='input'&&n.props.type==='checkbox').props.onChange({target:{checked:true}});salvar(e);assert.equal(a.gravacoes.length,1);clicar(e,'Fechar edição');assert.equal(estado(),'Revisada');
 });
 test('rascunhos e revisão permanecem ao alternar funções; cancelar descarta somente a edição atual',()=>{
-  const a=ambiente(),e=a.abrir();e.render();funcao(e);preencher(e,'Observação','Rascunho F01');clicar(e,'Revisar valores');
+  const a=ambiente(),e=a.abrir();e.render();funcao(e);preencher(e,'Observação','Rascunho F01');
   funcao(e,'F02');preencher(e,'Observação','Rascunho F02');funcao(e);
   assert.equal(one(e.render(),n=>n.type==='textarea'&&n.props.value==='Rascunho F01').props.value,'Rascunho F01');
-  assert.equal(one(e.render(),n=>n.props?.['data-inova-field']==='F01').props['data-estado-matriz'],'revisada');
-  clicar(e,'Cancelar');assert.equal(one(e.render(),n=>n.props?.['data-inova-field']==='F01').props['data-estado-matriz'],'vazia');
+  assert.equal(one(e.render(),n=>n.props?.['data-inova-field']==='F01').props['data-estado-matriz'],'em_edicao');
+  clicar(e,'Cancelar alterações pendentes');assert.equal(one(e.render(),n=>n.props?.['data-inova-field']==='F01').props['data-estado-matriz'],'vazia');
   funcao(e,'F02');assert.equal(one(e.render(),n=>n.type==='textarea'&&n.props.value==='Rascunho F02').props.value,'Rascunho F02');assert.equal(a.gravacoes.length,0);
 });
 

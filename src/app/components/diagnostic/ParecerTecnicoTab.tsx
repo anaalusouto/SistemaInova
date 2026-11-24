@@ -36,7 +36,8 @@ export function ParecerTecnicoTab({ diagnosticoId, organizacaoId, readOnly }: Pa
   const { user } = useAuth();
 
   // --- Resumo de apoio (Matriz / IEO / Cesta), somente leitura --------------
-  const { data: matrizRespostas = [] } = useQuery({ queryKey: ['diagnostico-matriz', diagnosticoId], queryFn: () => listarRespostasMatriz({ data: { diagnosticoId } }) });
+  const matrizConsulta = useQuery({ queryKey: ['diagnostico-matriz', diagnosticoId, organizacaoId], queryFn: () => listarRespostasMatriz({ data: { diagnosticoId, organizacaoId } }) });
+  const matrizRespostas = matrizConsulta.data ?? [];
   const caderno = useCaderno({ diagnosticoId, organizacaoId });
   const { data: produtos = [] } = useQuery({ queryKey: ['diagnostico-produtos', diagnosticoId], queryFn: () => listarProdutos({ data: { diagnosticoId } }) });
   const ieoResultado = calcularIeoCaderno(caderno.data ?? []);
@@ -129,7 +130,7 @@ export function ParecerTecnicoTab({ diagnosticoId, organizacaoId, readOnly }: Pa
       <div className="bg-card rounded-xl border p-4 grid grid-cols-1 sm:grid-cols-3 gap-4" style={{ borderColor: 'var(--border)' }}>
         <div>
           <p style={{ fontSize: '0.7rem', color: 'var(--ink-5)', textTransform: 'uppercase' }}>Matriz Funcional</p>
-          <p style={{ fontSize: '0.9rem', color: 'var(--ink-1)' }}>{matrizRespostas.filter(r=>FUNCOES_MATRIZ.some(f=>f.id===r.funcaoId)).length} de {FUNCOES_MATRIZ.length} funções do protótipo registradas</p>
+          <p style={{ fontSize: '0.9rem', color: 'var(--ink-1)' }}>{matrizConsulta.isLoading ? 'Carregando funções…' : matrizConsulta.error ? 'Não foi possível carregar as funções.' : `${matrizRespostas.filter(r=>FUNCOES_MATRIZ.some(f=>f.id===r.funcaoId)).length} de ${FUNCOES_MATRIZ.length} funções do protótipo registradas`}</p>
         </div>
         <div>
           <p style={{ fontSize: '0.7rem', color: 'var(--ink-5)', textTransform: 'uppercase' }}>IEO</p>

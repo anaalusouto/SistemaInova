@@ -27,6 +27,11 @@ function Linha({ item, contexto, registro, diagnosticoId, organizacaoId, readOnl
   const quantidadePendencias = useQuantidadePendencias();
   useEffect(()=>{ if(!sujo){setValores(registro?.resposta ?? valoresVazios());setVersao(registro?.versao ?? 0);} },[registro,sujo]);
   const salvar = useMutation({ mutationFn:()=>salvarRespostaCaderno({data:{diagnosticoId,organizacaoId,codigo:item.codigo,contexto,resposta:valores,versao}}), onSuccess:r=>{client.setQueryData<RegistroCaderno[]>(['caderno-cria',diagnosticoId,organizacaoId], old=>[...(old??[]).filter(x=>x.codigo!==item.codigo || x.contexto!==contexto),r]);setVersao(r.versao);setValores(r.resposta);setSujo(false);setErro('');void client.invalidateQueries({queryKey:['diagnostico',diagnosticoId]});void client.invalidateQueries({queryKey:['portfolio-notas-mapeamento']});void client.invalidateQueries({queryKey:['prioridades-cruzadas']});void client.invalidateQueries({queryKey:['portfolio-detalhes-mapeamento']});},onError:(e:Error)=>setErro(e.message) });
+  useEffect(()=>{
+    if(readOnly || !/^Q(?:0[1-9]|1[0-9]|2[0-5])$/.test(item.codigo) || !sujo || salvar.isPending || erro)return;
+    const timer=window.setTimeout(()=>{try{validarRespostaCaderno(item.codigo,contexto,valores);salvar.mutate();}catch{/* Aguarda justificativa quando obrigatória. */}},1200);
+    return ()=>window.clearTimeout(timer);
+  },[readOnly,item.codigo,contexto,valores,versao,sujo,salvar.isPending,erro]);
   usePendenciaModulo(!readOnly && (sujo || salvar.isPending));
   const alterar = <K extends keyof ValoresCaderno>(chave:K, valor:ValoresCaderno[K])=>{setValores(v=>({...v,[chave]:valor}));setSujo(true);setErro('');};
   const enviar = ()=>{try{if ((item.codigo==='PR_SITUACAO'||item.codigo==='PR_OPERACAO') && quantidadePendencias>1) throw new Error('Salve ou cancele as outras alterações antes de mudar a situação ou operação.');validarRespostaCaderno(item.codigo,contexto,valores);setErro('');salvar.mutate();}catch(e){setErro((e as Error).message);}};

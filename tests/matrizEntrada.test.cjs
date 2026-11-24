@@ -23,6 +23,13 @@ test('reconhecimento também associa nome oficial sem código e deixa campos aus
   assert.equal(r.respostas.F21.atuacao,'Executa');assert.equal(r.respostas.F21.experiencia,null);assert.equal(r.respostas.F21.externo,null);
   assert.equal(r.conferencia.F21.campos.externo,'ausente');
 });
+test('conferência aceita experiência ausente sem inventar resposta',()=>{
+  const {interpretarTextoMatriz,validarConferencia}=load('src/app/diagnostic/importarMatriz.ts');
+  const r=interpretarTextoMatriz('Gestão de projetos\nAtuação: Executa\nCriticidade atual: 3');
+  assert.equal(r.conferencia.F21.campos.experiencia,'ausente');
+  assert.equal(r.respostas.F21.experiencia,null);
+  assert.doesNotThrow(()=>validarConferencia(r.conferencia.F21,r.respostas.F21,{},true));
+});
 test('funções repetidas, opções inválidas e códigos legados não recebem respostas presumidas',()=>{
   const p=interpretar();assert.deepEqual(p(texto+'\n'+texto).respostas,p(texto).respostas);
   const r=p('F02 Valorização cultural\nAtuação: Apoia\nExperiência: Recorrente\nCriticidade atual: 5');

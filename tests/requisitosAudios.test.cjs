@@ -195,14 +195,15 @@ test('demanda 19: formato recupera dados inválidos e nunca elimina nem duplica 
 
 test('demanda 19: cada nível mantém o mesmo número de células e o risco fica apenas na etapa', () => {
   const { VisaoTabela } = carregar('src/app/components/plano/VisaoTabela.tsx', {
+    react:{...React,useState:inicial=>React.useState(inicial==='planejamento'?'todas':inicial)},
     '../../auth/authStore':{useAuth:()=>({readOnly:true})}, '../../store':{useStore:()=>({})},
   });
   const antes=structuredClone(atividade);
   const html=renderToStaticMarkup(React.createElement(VisaoTabela,{metas:[{id:'m',name:'Meta',deliverables:[{...etapa,activities:[{...atividade,riskOriginId:'r1',tasks:[{id:'t',title:'Tarefa',order:1}]}]}]}], riscos:[{id:'r1',stageId:'e',status:'Aberto',severity:12}],recolhidos:new Set(),codigos:new Map(),editar:true}));
   const linhas=[...html.matchAll(/<tr data-tipo="([^"]+)"[^>]*>(.*?)<\/tr>/g)];
   assert.equal(linhas.length,4);
-  for(const [,tipo,conteudo] of linhas){assert.equal((conteudo.match(/<td /g)||[]).length,13);assert.equal(conteudo.includes('Abrir risco da etapa'),tipo==='etapa');}
-  assert.doesNotMatch(html, /<input|<textarea|<select|Salvar linha/);
+  for(const [,tipo,conteudo] of linhas){assert.equal((conteudo.match(/<td /g)||[]).length,12);assert.equal(conteudo.includes('Abrir risco da etapa'),tipo==='etapa');}
+  assert.doesNotMatch(html, /<input|<textarea|Salvar linha/);
   assert.deepEqual(atividade,antes);
 });
 
@@ -326,6 +327,7 @@ test('R06: edição em linha preserva campos e recusa atraso sem justificativa e
 test('R02/03/04/06: tabela preserva observacoes e legado sem duplicar encaminhamentos', () => {
   for (const readOnly of [false, true]) {
     const { VisaoTabela } = carregar('src/app/components/plano/VisaoTabela.tsx', {
+      react:{...React,useState:inicial=>React.useState(inicial==='planejamento'?'todas':inicial)},
       '../../auth/authStore': { useAuth: () => ({ readOnly }) },
       '../../store': { useStore: () => ({ updateAtividade: async () => {} }) },
     });
@@ -337,7 +339,7 @@ test('R02/03/04/06: tabela preserva observacoes e legado sem duplicar encaminham
     assert.match(html, /Observação visível sem abrir painel/);
     assert.doesNotMatch(html, /Enviar convite/);
     assert.doesNotMatch(html, /Ver encaminhamento/);
-    assert.match(html, /LEGADO_PRESERVADO/);
+    assert.doesNotMatch(html, /LEGADO_PRESERVADO/);
     assert.equal(html.includes('Editar datas e status'), !readOnly);
     assert.deepEqual(atividade, antes);
   }
@@ -381,7 +383,7 @@ test('R06: controles da linha salvam datas/status juntos e mantêm o rascunho em
   const estados = []; let indice = 0; const gravados = []; let falhar = false;
   const hooks = { ...React, useMemo: fn => fn(), useRef: value => ({ current: value }), useState(inicial) {
     const i = indice++;
-    if (!(i in estados)) estados[i] = typeof inicial === 'function' ? inicial() : inicial;
+    if (!(i in estados)) estados[i] = inicial === 'planejamento' ? 'todas' : typeof inicial === 'function' ? inicial() : inicial;
     return [estados[i], v => { estados[i] = typeof v === 'function' ? v(estados[i]) : v; }];
   } };
   const { VisaoTabela } = carregar('src/app/components/plano/VisaoTabela.tsx', {

@@ -21,7 +21,7 @@ let count=await ev('document.querySelectorAll("table[aria-label=\\"Planilha de r
 await ev(`(()=>{const el=document.querySelector('[aria-label="Resposta Q01"]');el.value='4';el.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
 await ev(`(()=>{const el=document.querySelector('[aria-label="Relato Q01"]');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'Resposta sintética');el.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
 await wait(`document.querySelector('[aria-label="Resposta Q01"]').closest('tr').innerText.includes('Cancelar')`);
-await ev(`(()=>{const row=document.querySelector('[aria-label="Resposta Q01"]').closest('tr');row.querySelector('button').click();return true})()`);await wait(`!document.querySelector('[aria-label="Resposta Q01"]').closest('tr').innerText.includes('Cancelar')`);
+await wait(`!document.querySelector('[aria-label="Resposta Q01"]').closest('tr').innerText.includes('Cancelar')`);
 await click('2 Questionário');await wait(`document.body.textContent.includes('Resposta sintética')`);
 await click('6 Planilha Cesta');await wait(`document.body.innerText.includes('Produto e safra')`);
 let info=await ev(`({products:document.querySelectorAll('[aria-label="Planilha de dados comerciais"]').length,overflow:document.documentElement.scrollWidth>innerWidth,body:document.body.innerText.includes('Implantação · OP02')})`);if(info.products!==2||!info.body||info.overflow)throw Error('Cesta: '+JSON.stringify(info));
@@ -53,7 +53,6 @@ if(await ev('document.documentElement.scrollWidth>innerWidth'))throw Error('Pág
 await cmd('Page.navigate',{url:'http://127.0.0.1:8096/?falha'});await wait('document.body.innerText.includes("Planilha IEO")');await click('5 Planilha IEO');await wait(`!!document.querySelector('[aria-label="Relato Q01"]')`);
 await ev(`(()=>{const el=document.querySelector('[aria-label="Relato Q01"]');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'Texto preservado');el.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
 await wait(`document.querySelector('[aria-label="Relato Q01"]').closest('tr').innerText.includes('Cancelar')`);
-await ev(`(()=>{document.querySelector('[aria-label="Relato Q01"]').closest('tr').querySelector('button').click();return true})()`);
 await wait(`document.querySelector('[aria-label="Relato Q01"]').closest('tr').innerText.includes('Falha sintética de salvamento')`);
 if(await ev(`document.querySelector('[aria-label="Relato Q01"]').value`)!=='Texto preservado')throw Error('Rascunho perdido após erro');
 await cmd('Page.navigate',{url:'http://127.0.0.1:8096/?consulta'});await wait('document.body.innerText.includes("Planilha IEO")');await click('5 Planilha IEO');await wait(`!!document.querySelector('[aria-label="Resposta Q01"]')`);

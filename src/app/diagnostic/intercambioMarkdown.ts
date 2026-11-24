@@ -1,5 +1,5 @@
 /** Formato de intercâmbio. `original` é a referência imutável para detectar conflitos. */
-export type SecaoIntercambio = 'matriz' | 'ieo' | 'cesta';
+export type SecaoIntercambio = 'matriz' | 'ieo' | 'cesta' | 'resumo';
 export type ValorIntercambio = null | boolean | number | string | ValorIntercambio[] | { [chave: string]: ValorIntercambio };
 export interface RegistroIntercambio {
   chave: string;
@@ -9,16 +9,16 @@ export interface RegistroIntercambio {
 }
 export interface DocumentoIntercambio {
   formato: 'sistemainova-mapeamento';
-  versao: 1;
+  versao: 1 | 2;
   organizacaoId: string;
   diagnosticoId: string;
   assinatura?: string;
-  secoes: Record<SecaoIntercambio, RegistroIntercambio[]>;
+  secoes: Record<'matriz' | 'ieo' | 'cesta', RegistroIntercambio[]> & { resumo?: RegistroIntercambio[] };
   novosProdutos?: NovoProdutoIntercambio[];
 }
 export interface NovoProdutoIntercambio { chave:string; dados:ValorIntercambio; perguntas:{codigo:string;titulo:string;resposta:ValorIntercambio}[] }
 export interface AlteracaoIntercambio { secao: SecaoIntercambio; chave: string; titulo: string; original: ValorIntercambio; atual: ValorIntercambio; proposto: ValorIntercambio; conflito: boolean }
-const secoes: SecaoIntercambio[] = ['matriz', 'ieo', 'cesta'];
+const secoesDoDocumento = (versao: 1 | 2): SecaoIntercambio[] => versao === 1 ? ['matriz', 'ieo', 'cesta'] : ['matriz', 'ieo', 'cesta', 'resumo'];
 const objeto = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const canonico = (v: ValorIntercambio): string => {
   if (Array.isArray(v)) return `[${v.map(canonico).join(',')}]`;
@@ -27,7 +27,7 @@ const canonico = (v: ValorIntercambio): string => {
 };
 /** Somente a referência exportada é assinada; respostas e novos produtos podem ser editados. */
 export function baseAssinaturaIntercambio(documento:DocumentoIntercambio):string {
-  return canonico({formato:documento.formato,versao:documento.versao,organizacaoId:documento.organizacaoId,diagnosticoId:documento.diagnosticoId,secoes:Object.fromEntries(secoes.map(secao=>[secao,documento.secoes[secao].map(r=>({chave:r.chave,original:r.original})).sort((a,b)=>a.chave.localeCompare(b.chave))]))} as ValorIntercambio);
+  return canonico({formato:documento.formato,versao:documento.versao,organizacaoId:documento.organizacaoId,diagnosticoId:documento.diagnosticoId,secoes:Object.fromEntries(secoesDoDocumento(documento.versao).map(secao=>[secao,documento.secoes[secao]!.map(r=>({chave:r.chave,original:r.original})).sort((a,b)=>a.chave.localeCompare(b.chave))]))} as ValorIntercambio);
 }
 export function criarMarkdownMapeamento(documento: DocumentoIntercambio): string {
   validarDocumentoIntercambio(documento);
@@ -43,8 +43,9 @@ export function lerMarkdownMapeamento(texto: string): DocumentoIntercambio {
   return documento;
 }
 export function validarDocumentoIntercambio(documento: unknown): asserts documento is DocumentoIntercambio {
-  if (!objeto(documento) || documento.formato !== 'sistemainova-mapeamento' || documento.versao !== 1 || typeof documento.organizacaoId !== 'string' || typeof documento.diagnosticoId !== 'string' || !objeto(documento.secoes)) throw new Error('Arquivo de mapeamento inválido ou incompatível.');
+  if (!objeto(documento) || documento.formato !== 'sistemainova-mapeamento' || (documento.versao !== 1 && documento.versao !== 2) || typeof documento.organizacaoId !== 'string' || typeof documento.diagnosticoId !== 'string' || !objeto(documento.secoes)) throw new Error('Arquivo de mapeamento inválido ou incompatível.');
   if(Object.keys(documento).some(k=>!['formato','versao','organizacaoId','diagnosticoId','assinatura','secoes','novosProdutos'].includes(k)))throw new Error('O arquivo contém campos desconhecidos.');
+  const secoes = secoesDoDocumento(documento.versao);
   if (Object.keys(documento.secoes).some(k=>!secoes.includes(k as SecaoIntercambio))) throw new Error('O arquivo contém uma seção desconhecida.');
   for (const secao of secoes) {
     const registros = documento.secoes[secao];
@@ -73,11 +74,11 @@ export function compararIntercambio(proposto: DocumentoIntercambio, atual: Docum
   validarDocumentoIntercambio(proposto); validarDocumentoIntercambio(atual);
   if (proposto.organizacaoId !== atual.organizacaoId || proposto.diagnosticoId !== atual.diagnosticoId) throw new Error('O arquivo pertence a outro mapeamento ou organização.');
   const alteracoes: AlteracaoIntercambio[] = [];
-  for (const secao of secoes) {
-    const presentes = new Map(atual.secoes[secao].map(r=>[r.chave,r]));
-    const recebidos = new Set(proposto.secoes[secao].map(r=>r.chave));
+  for (const secao of secoesDoDocumento(proposto.versao)) {
+    const presentes = new Map((atual.secoes[secao] ?? []).map(r=>[r.chave,r]));
+    const recebidos = new Set(proposto.secoes[secao]!.map(r=>r.chave));
     if (presentes.size !== recebidos.size || [...presentes.keys()].some(k=>!recebidos.has(k))) throw new Error(`Os registros da seção ${secao} mudaram ou o arquivo foi alterado estruturalmente. Exporte novamente.`);
-    for (const r of proposto.secoes[secao]) {
+    for (const r of proposto.secoes[secao]!) {
       const salvo = presentes.get(r.chave)!;
       if (canonico(r.resposta) === canonico(r.original)) continue;
       alteracoes.push({ secao, chave:r.chave, titulo:salvo.titulo, original:r.original, atual:salvo.resposta, proposto:r.resposta, conflito:canonico(r.original)!==canonico(salvo.resposta) });

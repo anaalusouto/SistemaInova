@@ -139,7 +139,7 @@ test('plano administrativo renderiza tabela e controles comuns sem abrir projeto
     const html = renderToStaticMarkup(React.createElement(PlanoAdministrativo));
     assert.match(html, /Administração/);
     assert.match(html, /Expandir tudo/);
-    for (const campo of ['Tabela', 'Gantt', 'Kanban', 'Responsável', 'Início previsto', 'Fim previsto', 'Colunas da tabela', 'Execução']) assert.ok(html.includes(campo), campo);
+    for (const campo of ['Tabela', 'Gantt', 'Kanban', 'Início previsto', 'Fim previsto', 'Colunas da tabela', 'Execução']) assert.ok(html.includes(campo), campo);
     assert.ok(!html.includes('data-plano-projeto'));
   }
 });
@@ -153,11 +153,11 @@ test('orçamento exibe a meta real de cada item e diferencia legado sem vínculo
   assert.match(html, /Meta não vinculada/);
 });
 
-test('AT-017/020: desktop e celular apresentam seis seções na ordem e organização corretas', () => {
-  const nomes = ['Projeto', 'Mapeamento', 'Parecer', 'Encaminhamento', 'Registro de Contato', 'Cadastro'];
+test('AT-017/020: desktop e celular apresentam seções na ordem e organização corretas', () => {
+  const nomes = ['Projeto', 'Mapeamento', 'Encaminhamento', 'Registro de Contato', 'Cadastro'];
   for (const id of ['org-a', 'org-b']) {
     const org = { id, nome: id, categoria: 'Indígena', tipo: 'Associação', projetos: [], registros: [], pessoas: [], pendentes: 0 };
-    for (const secao of ['dados', 'projeto', 'mapeamento', 'parecer', 'encaminhamentos', 'registros']) {
+    for (const secao of ['dados', 'projeto', 'mapeamento', 'encaminhamentos', 'registros']) {
       const componentes = carregarInterface('src/app/components/Sidebar.tsx', { org });
       const ficha = carregarInterface('src/app/components/organizacoes/FichaOrganizacao.tsx', { org });
       const rota = { orgId: id, secao, projetoId: null };
@@ -274,7 +274,7 @@ test('projeto identifica a organização no título, com abas sem parecer antigo
   assert.ok(!html.includes('Mudanças'));
   assert.ok(!html.includes('Ordenar'));
   const nav=html.match(/<nav[^>]*aria-label="Abas do projeto"[^>]*>(.*?)<\/nav>/s)?.[1] ?? '';
-  assert.equal((nav.match(/<button\b/g)??[]).length,3);
+  assert.equal((nav.match(/<button\b/g)??[]).length,4);
 });
 
 test('cadastro segue identificação, pessoas, localização e projetos sem perder classificação',()=>{

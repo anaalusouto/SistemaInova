@@ -451,7 +451,7 @@ function LinhaRisco({ risco, onde, podeEditar, aoAbrirRisco,
           className={classeCampo} onChange={e => aoAlterar('status', e.target.value)}>
           {STATUS.map(s => <option key={s}>{s}</option>)}
         </select> : risco.status}</td>
-      <td style={td} data-label="Ações para Encaminhamento">{emEdicao ? texto('estrategiaResposta', 'Ações para Encaminhamento') : risco.responseStrategy ? <span style={quebra}>{risco.responseStrategy}</span> : <Vazio />}</td>
+      <td style={td} data-label="Ações para Encaminhamento">{emEdicao ? texto('estrategiaResposta', 'Ações para Encaminhamento') : <div className="space-y-1">{risco.responseStrategy ? <span style={quebra}>{risco.responseStrategy}</span> : <Vazio />}<button type="button" className="block text-xs underline" disabled={bloqueado} onClick={() => aoAbrirRisco(risco)}>Ver encaminhamentos</button></div>}</td>
     </tr>
   );
 }

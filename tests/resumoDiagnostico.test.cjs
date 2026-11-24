@@ -111,8 +111,8 @@ test("Resumo apresenta conclusão, gráfico/tabela de prioridades, prioridades e
   const secoes = [
     'aria-label="Conclusão geral do mapeamento"',
     'aria-label="Prioridades por dimensão"',
-    'Prioridades dimensionais',
     'aria-label="Prioridades estratégicas"',
+    'Prioridades dimensionais',
     'aria-label="Metodologia, vínculos e pendências"',
     'aria-label="Conclusão técnica completa"',
   ].map(texto => html.indexOf(texto));
@@ -141,7 +141,7 @@ test("pendência de remapeamento sai das prioridades e acompanha resultados hist
   });
   const prioridades = html
     .split('aria-label="Prioridades estratégicas"')[1]
-    .split('aria-label="Prioridades por dimensão"')[0];
+    .split('</section>')[0];
   assert.match(prioridades, /Capital de giro/);
   assert.doesNotMatch(prioridades, /R93bb0b3b/);
   assert.match(prioridades, /Aguardando confirmação/);

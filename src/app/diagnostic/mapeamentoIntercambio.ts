@@ -3,12 +3,13 @@ import { AVALIACAO_MATRIZ_CADERNO, IDENTIFICACAO_CADERNO, QUESTIONARIO_CADERNO, 
 import { valoresVazios, type RegistroCaderno } from './cadernoCria';
 import type { MatrizResposta, Produto, CategoriaProduto } from '../diagnosticos.server';
 import type { DocumentoIntercambio, RegistroIntercambio, ValorIntercambio } from './intercambioMarkdown';
+import { PARECER_GRUPOS } from './catalog/parecerComplementar';
 
 const registro = (chave:string,titulo:string,valor:unknown):RegistroIntercambio => {
   const original=JSON.parse(JSON.stringify(valor)) as ValorIntercambio;
   return {chave,titulo,original,resposta:JSON.parse(JSON.stringify(original)) as ValorIntercambio};
 };
-export function montarMapeamentoIntercambio(d: { organizacaoId:string; diagnosticoId:string; matriz:MatrizResposta[]; caderno:RegistroCaderno[]; produtos:Produto[]; categorias:CategoriaProduto[] }): DocumentoIntercambio {
+export function montarMapeamentoIntercambio(d: { organizacaoId:string; diagnosticoId:string; matriz:MatrizResposta[]; caderno:RegistroCaderno[]; produtos:Produto[]; categorias:CategoriaProduto[]; parecer?: { sintese?:string|null; capacidades?:string|null; fragilidades?:string|null; pontosPrioritarios?:string|null; consideracoesTecnicas?:string|null; respostasComplementares?:Record<string,string|string[]|null> } }): DocumentoIntercambio {
   const resposta=(item:ItemCaderno,contexto='')=>{
     const r=d.caderno.find(x=>x.codigo===item.codigo&&x.contexto===contexto);
     return registro(`caderno:${item.codigo}:${contexto}`,`${item.codigo} · ${item.texto}${item.opcoes?.length ? ` · Opções: ${item.opcoes.map(o=>`${o.valor}: ${o.descricao}`).join('; ')}` : ''}`,r?.resposta??valoresVazios());
@@ -32,5 +33,11 @@ export function montarMapeamentoIntercambio(d: { organizacaoId:string; diagnosti
   }
   for(const operacao of operacoes)cesta.push(...IMPLANTACAO_CADERNO.map(x=>resposta(x,operacao)));
   const perguntasNovo=[...PORTFOLIO_CESTA,...PERFIL_CESTA,...AVALIACOES_OPERACAO,...IMPLANTACAO_CADERNO].map(item=>({codigo:item.codigo,titulo:`${item.codigo} · ${item.texto}${item.opcoes?.length?` · Opções: ${item.opcoes.map(o=>`${o.valor}: ${o.descricao}`).join('; ')}`:''}`,resposta:{...valoresVazios()}}));
-  return {formato:'sistemainova-mapeamento',versao:1,organizacaoId:d.organizacaoId,diagnosticoId:d.diagnosticoId,secoes:{matriz,ieo,cesta},novosProdutos:[{chave:'novo-1',dados:{nome:'',cadeia:null,categoriaId:null,unidadeMedida:null,safra:{estado:'nao_informada',intervalos:[]},canaisComerciais:[],etapasEconomicas:[]},perguntas:perguntasNovo}]};
+  const resumo = ([['sintese','Síntese da situação'],['capacidades','Capacidades'],['fragilidades','Fragilidades'],['pontosPrioritarios','Pontos prioritários'],['consideracoesTecnicas','Considerações técnicas']] as const).map(([campo,titulo])=>registro(`parecer:${campo}`,titulo,d.parecer?.[campo]??null));
+  for(const grupo of PARECER_GRUPOS) for(const campo of grupo.campos){
+    const opcoes=campo.opcoes?.map(o=>o.valor).join('; ');
+    resumo.push(registro(`parecer_campo:${campo.id}`,`${grupo.titulo} · ${campo.label}${opcoes ? ` · Opções: ${opcoes}` : ''}`,d.parecer?.respostasComplementares?.[campo.id]??null));
+    if(campo.permiteOutro) resumo.push(registro(`parecer_campo:${campo.id}__outro`,`${grupo.titulo} · ${campo.label} · Especifique outro`,d.parecer?.respostasComplementares?.[`${campo.id}__outro`]??null));
+  }
+  return {formato:'sistemainova-mapeamento',versao:2,organizacaoId:d.organizacaoId,diagnosticoId:d.diagnosticoId,secoes:{matriz,ieo,cesta,resumo},novosProdutos:[{chave:'novo-1',dados:{nome:'',cadeia:null,categoriaId:null,unidadeMedida:null,safra:{estado:'nao_informada',intervalos:[]},canaisComerciais:[],etapasEconomicas:[]},perguntas:perguntasNovo}]};
 }

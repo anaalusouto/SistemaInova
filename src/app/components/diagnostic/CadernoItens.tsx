@@ -38,6 +38,14 @@ function ItemCadernoFormulario({ item, registro, contexto, compact, abertoInicia
       void client.invalidateQueries({ queryKey: ['prioridades-cruzadas'] });
       void client.invalidateQueries({ queryKey: ['portfolio-detalhes-mapeamento'] });
     }, onError: (e: Error) => setErro(e.message + ' Suas alterações continuam neste formulário.') });
+  useEffect(() => {
+    if (readOnly || !/^Q(?:0[1-9]|1[0-9]|2[0-5])$/.test(item.codigo) || !sujo || salvar.isPending || erro) return;
+    const timer = window.setTimeout(() => {
+      try { validarRespostaCaderno(item.codigo, contexto, valores); salvar.mutate(); }
+      catch { /* Aguarda o preenchimento de justificativas obrigatórias. */ }
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [readOnly, item.codigo, contexto, valores, versao, sujo, salvar.isPending, erro]);
   usePendenciaModulo(!readOnly && (sujo || salvar.isPending));
   const resposta = registro?.resposta;
   const exibicao = resposta?.valor ? item.opcoes?.find(o => o.valor === resposta.valor)?.descricao ?? resposta.valor : resposta?.selecoes.length ? resposta.selecoes.join(', ') : registro ? 'Registro sem resposta' : 'Não preenchido';

@@ -55,13 +55,13 @@ export function DiagnosticoEditor(props: DiagnosticoEditorProps) {
 
 function ConteudoDiagnosticoEditor({ diagnosticoId, organizacaoId, onBack, onNovaVersao, incorporado = false, instrumentoInicial = 'resumo', rotuloVoltar = 'Voltar', instrumentoAtual, onMudarInstrumento, onExcluido, onHistorico, haPendencias }: DiagnosticoEditorProps & { haPendencias: boolean }) {
   const [modo, setModo] = useState<ModoPreenchimento>(()=>lerModoPreenchimento(diagnosticoId));
-  const [abaPlanilha, setAbaPlanilha] = useState<'matriz'|'ieo'|'cesta'>('matriz');
+  const [abaPlanilha, setAbaPlanilha] = useState<'resumo'|'matriz'|'ieo'|'cesta'>('resumo');
   const [tabLocal, setTabLocal] = useState<TabId>(instrumentoInicial);
   const tab = instrumentoAtual ?? tabLocal;
   const [evidenciasAberto, setEvidenciasAberto] = useState(false);
   const [arquivoAberto, setArquivoAberto] = useState(false);
   const [editorAberto, setEditorAberto] = useState(false);
-  const [secaoEditor, setSecaoEditor] = useState<'Dados gerais' | 'Evidências' | 'Implantação' | 'Matriz Funcional' | 'Questões do IEO' | 'Produtos e serviços'>('Dados gerais');
+  const [secaoEditor, setSecaoEditor] = useState<'Dados gerais' | 'Evidências' | 'Implantação' | 'Matriz Funcional' | 'Questões do IEO' | 'Produtos e serviços' | 'Conclusão geral do mapeamento'>('Dados gerais');
   const [registroEditor, setRegistroEditor] = useState<string | undefined>();
   const setTab = (instrumento: TabId) => { if (instrumento === tab) return; navegarSemPendencias(haPendencias, () => { if (onMudarInstrumento) onMudarInstrumento(instrumento); else setTabLocal(instrumento); }); };
   const { readOnly } = useAuth();
@@ -113,7 +113,7 @@ function ConteudoDiagnosticoEditor({ diagnosticoId, organizacaoId, onBack, onNov
                 {comunidades.find(c => c.id === diagnostico?.comunidadeId)?.nome ?? 'Mapeamento organizacional'}
               </h2>
               <p style={{ color: 'var(--ink-4)', fontSize: '0.78rem', marginTop: 2 }}>
-                Aplicação {diagnostico ? formatDateOnly(diagnostico.dataAplicacao) : '—'} · Versão {diagnostico?.versao ?? '—'}
+                Versão {diagnostico?.versao ?? '—'} · Aplicação {diagnostico ? formatDateOnly(diagnostico.dataAplicacao) : '—'}
                 {diagnostico?.atualizadoEm && <> · Última edição {new Date(diagnostico.atualizadoEm).toLocaleString('pt-BR')}</>} · Status {diagnostico ? STATUS_LABEL[diagnostico.status] : '—'}
               </p>
             </>}
@@ -121,15 +121,15 @@ function ConteudoDiagnosticoEditor({ diagnosticoId, organizacaoId, onBack, onNov
           {diagnostico && (
             <div className="diagnostico-acoes flex min-w-0 flex-wrap items-center gap-2">
               {onExcluido && <ExcluirDiagnosticoButton diagnostico={diagnostico} nomeOrganizacao={comunidades.find(c => c.id === diagnostico.comunidadeId)?.nome ?? 'Organização'} onExcluido={onExcluido} bloqueado={haPendencias} />}
-              {instrumentoInicial !== 'parecer' && <button type="button" className="rounded-lg border px-3 py-2 text-xs font-medium" onClick={()=>navegarSemPendencias(haPendencias,()=>setArquivoAberto(true))}>Exportar / importar .md</button>}
-              <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium" onClick={() => navegarSemPendencias(haPendencias, () => { setRegistroEditor(undefined); setSecaoEditor(tab === 'matriz' ? 'Matriz Funcional' : tab === 'ieo' ? 'Questões do IEO' : tab === 'cesta' ? 'Produtos e serviços' : 'Dados gerais'); setEditorAberto(true); })}>
+              {instrumentoInicial !== 'parecer' && <button type="button" className="min-h-10 rounded-lg border px-3 py-2 text-xs font-medium" onClick={()=>navegarSemPendencias(haPendencias,()=>setArquivoAberto(true))}>Exportar / importar .md</button>}
+              <button type="button" className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium" onClick={() => navegarSemPendencias(haPendencias, () => { setRegistroEditor(undefined); const abaAtual = modo === 'planilha' ? abaPlanilha : tab; setSecaoEditor(abaAtual === 'matriz' ? 'Matriz Funcional' : abaAtual === 'ieo' ? 'Questões do IEO' : abaAtual === 'cesta' ? 'Produtos e serviços' : abaAtual === 'resumo' ? 'Conclusão geral do mapeamento' : 'Dados gerais'); setEditorAberto(true); })}>
                 <PencilLine size={14} aria-hidden /> Editar informações
               </button>
               {!readOnly && (diagnostico.status === 'em_edicao' ? (
                 <button
                   onClick={() => { if (window.confirm('Concluir este mapeamento? Para alterar depois, será preciso criar uma nova versão.')) concluir.mutate(); }}
                   disabled={concluir.isPending || haPendencias}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-white disabled:opacity-60"
+                  className="flex min-h-10 items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-white disabled:opacity-60"
                   style={{ background: 'var(--primary)' }}
                 >
                   <Lock size={12} /> Concluir mapeamento
@@ -138,7 +138,7 @@ function ConteudoDiagnosticoEditor({ diagnosticoId, organizacaoId, onBack, onNov
                 <button
                   onClick={() => { if (window.confirm('Criar uma nova versão? Uma cópia editável de Matriz, IEO, Cesta e Parecer será criada a partir desta versão concluída.')) novaVersao.mutate(); }}
                   disabled={novaVersao.isPending || haPendencias}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-[12px] font-medium disabled:opacity-60"
+                  className="flex min-h-10 items-center gap-1.5 px-3 py-1.5 rounded-md border text-[12px] font-medium disabled:opacity-60"
                   style={{ borderColor: 'var(--border)', color: 'var(--ink-3)' }}
                 >
                   <CopyPlus size={12} /> Criar nova versão
@@ -155,7 +155,7 @@ function ConteudoDiagnosticoEditor({ diagnosticoId, organizacaoId, onBack, onNov
         {haPendencias && <p role="status" className="mb-4 rounded-lg border bg-muted px-3 py-2 text-sm">Alterações não salvas. Salve ou cancele antes de navegar.</p>}
         {isLoading && <p role="status">Carregando mapeamento…</p>}
         {error && <p role="alert">Não foi possível abrir o mapeamento. <button type="button" onClick={() => void refetch()}>Tentar novamente</button></p>}
-        {modo==='planilha' && instrumentoInicial!=='parecer' && diagnostico && <div className="space-y-4"><p className="text-sm">Preencha as três abas. O mapeamento permanece em edição para revisão.</p><nav aria-label="Abas da planilha" className="flex flex-wrap gap-2">{(['matriz','ieo','cesta'] as const).map(a=><button key={a} type="button" aria-pressed={abaPlanilha===a} className={`rounded border px-4 py-2 text-sm ${abaPlanilha===a?'bg-primary text-primary-foreground':''}`} onClick={()=>navegarSemPendencias(haPendencias,()=>setAbaPlanilha(a))}>{a==='ieo'?'IEO':a==='matriz'?'Matriz':'Cesta'}</button>)}</nav>{abaPlanilha==='matriz'&&<MatrizFuncionalTab diagnosticoId={diagnosticoId} organizacaoId={diagnostico.comunidadeId} readOnly={readOnly||diagnostico.status==='concluido'} modoPlanilha/>}{abaPlanilha==='ieo'&&<PlanilhaCaderno diagnosticoId={diagnosticoId} organizacaoId={diagnostico.comunidadeId} readOnly={readOnly||diagnostico.status==='concluido'} itens={[...IDENTIFICACAO_CADERNO,...QUESTIONARIO_CADERNO,...COMPLEMENTARES_CADERNO,...EVIDENCIAS_CADERNO]}/>}{abaPlanilha==='cesta'&&<PlanilhaCesta diagnosticoId={diagnosticoId} organizacaoId={diagnostico.comunidadeId} readOnly={readOnly||diagnostico.status==='concluido'}/>}</div>}
+        {modo==='planilha' && instrumentoInicial!=='parecer' && diagnostico && <div className="space-y-4"><p className="text-sm">Consulte o resumo e preencha Matriz, IEO e Cesta. O mapeamento permanece em edição para revisão.</p><nav aria-label="Abas da planilha" className="flex flex-wrap gap-2">{(['resumo','matriz','ieo','cesta'] as const).map(a=><button key={a} type="button" aria-pressed={abaPlanilha===a} className={`rounded border px-4 py-2 text-sm ${abaPlanilha===a?'bg-primary text-primary-foreground':''}`} onClick={()=>navegarSemPendencias(haPendencias,()=>setAbaPlanilha(a))}>{a==='resumo'?'Resumo':a==='ieo'?'IEO':a==='matriz'?'Matriz':'Cesta'}</button>)}</nav>{abaPlanilha==='resumo'&&<ResumoDiagnostico diagnosticoId={diagnosticoId} organizacaoId={diagnostico.comunidadeId} readOnly={readOnly||diagnostico.status==='concluido'} onConsultarIeo={()=>setAbaPlanilha('ieo')} onConsultarParecer={()=>{setModo('plataforma');guardarModoPreenchimento(diagnosticoId,'plataforma');setTab('parecer');}}/>}{abaPlanilha==='matriz'&&<MatrizFuncionalTab diagnosticoId={diagnosticoId} organizacaoId={diagnostico.comunidadeId} readOnly={readOnly||diagnostico.status==='concluido'} modoPlanilha/>}{abaPlanilha==='ieo'&&<PlanilhaCaderno diagnosticoId={diagnosticoId} organizacaoId={diagnostico.comunidadeId} readOnly={readOnly||diagnostico.status==='concluido'} itens={[...IDENTIFICACAO_CADERNO,...QUESTIONARIO_CADERNO,...COMPLEMENTARES_CADERNO,...EVIDENCIAS_CADERNO]}/>}{abaPlanilha==='cesta'&&<PlanilhaCesta diagnosticoId={diagnosticoId} organizacaoId={diagnostico.comunidadeId} readOnly={readOnly||diagnostico.status==='concluido'}/>}</div>}
         {(modo==='plataforma'||instrumentoInicial==='parecer') && tab === 'resumo' && diagnostico && <div className="space-y-6">
           <ResumoDiagnostico diagnosticoId={diagnosticoId} organizacaoId={diagnostico.comunidadeId}
             readOnly={readOnly || diagnostico.status === 'concluido'} onConsultarIeo={() => setTab('ieo')} onConsultarParecer={() => setTab('parecer')} />
@@ -173,7 +173,7 @@ function ConteudoDiagnosticoEditor({ diagnosticoId, organizacaoId, onBack, onNov
         </div>
       </div>
       {diagnostico && evidenciasAberto && <EvidenciasDiagnosticoPanel diagnosticoId={diagnosticoId} readOnly={readOnly || diagnostico.status === 'concluido'} aoFechar={() => setEvidenciasAberto(false)} aoGerenciar={() => { setEvidenciasAberto(false); setSecaoEditor('Evidências'); setEditorAberto(true); }} />}
-      {diagnostico && arquivoAberto && <IntercambioMarkdownDialog readOnly={readOnly||diagnostico.status==='concluido'} aoFechar={()=>setArquivoAberto(false)} carregar={()=>obterMapeamentoMarkdown({data:{organizacaoId:diagnostico.comunidadeId,diagnosticoId}})} aplicar={async documento=>{const total=await aplicarMapeamentoMarkdown({data:{organizacaoId:diagnostico.comunidadeId,diagnosticoId,documento}});await Promise.all([queryClient.invalidateQueries({queryKey:['caderno-cria',diagnosticoId]}),queryClient.invalidateQueries({queryKey:['diagnostico',diagnosticoId]}),queryClient.invalidateQueries({queryKey:['diagnostico-produtos',diagnosticoId]}),queryClient.invalidateQueries({queryKey:['cesta-categorias',diagnosticoId]}),queryClient.invalidateQueries({queryKey:['diagnostico-matriz',diagnosticoId]}),queryClient.invalidateQueries({queryKey:['portfolio-notas-mapeamento']}),queryClient.invalidateQueries({queryKey:['prioridades-cruzadas']}),queryClient.invalidateQueries({queryKey:['portfolio-detalhes-mapeamento']})]);toast.success(`${total} alteração(ões) importada(s).`);}}/>}
+      {diagnostico && arquivoAberto && <IntercambioMarkdownDialog readOnly={readOnly||diagnostico.status==='concluido'} aoFechar={()=>setArquivoAberto(false)} carregar={()=>obterMapeamentoMarkdown({data:{organizacaoId:diagnostico.comunidadeId,diagnosticoId}})} aplicar={async documento=>{const total=await aplicarMapeamentoMarkdown({data:{organizacaoId:diagnostico.comunidadeId,diagnosticoId,documento}});await Promise.all([queryClient.invalidateQueries({queryKey:['caderno-cria',diagnosticoId]}),queryClient.invalidateQueries({queryKey:['diagnostico',diagnosticoId]}),queryClient.invalidateQueries({queryKey:['diagnostico-produtos',diagnosticoId]}),queryClient.invalidateQueries({queryKey:['cesta-categorias',diagnosticoId]}),queryClient.invalidateQueries({queryKey:['diagnostico-matriz',diagnosticoId]}),queryClient.invalidateQueries({queryKey:['diagnostico-parecer',diagnosticoId]}),queryClient.invalidateQueries({queryKey:['portfolio-notas-mapeamento']}),queryClient.invalidateQueries({queryKey:['prioridades-cruzadas']}),queryClient.invalidateQueries({queryKey:['portfolio-detalhes-mapeamento']})]);toast.success(`${total} alteração(ões) importada(s).`);}}/>}
       {diagnostico && editorAberto && <EditorInformacoesDiagnostico diagnostico={diagnostico} diagnosticoId={diagnosticoId} organizacaoId={diagnostico.comunidadeId} readOnly={readOnly || diagnostico.status === 'concluido'} haPendencias={haPendencias} secaoInicial={secaoEditor} registroInicial={secaoEditor==='Implantação'?registroEditor:undefined} aoFechar={() => setEditorAberto(false)} aoGerenciarEvidencias={() => { setEditorAberto(false); setEvidenciasAberto(true); }} />}
     </div>
   );

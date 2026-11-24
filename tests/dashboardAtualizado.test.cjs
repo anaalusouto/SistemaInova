@@ -14,6 +14,7 @@ function carregar(file, mocks = {}, cache = new Map()) {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX,
   } }).outputText;
   new Function('require', 'module', 'exports', codigo)(r => {
+    if (r.endsWith('.css')) return {};
     if (mocks[r]) return mocks[r];
     if (r.startsWith('@/')) {
       const rel = path.resolve('src', r.slice(2));
@@ -93,6 +94,8 @@ test('dashboard abre com dados reais e mostra a conclusão atual sem recorte de 
   }]));
   const { PortfolioView } = carregar('src/app/components/PortfolioView.tsx', {
     './portfolio/GraficosMapeamento': { GraficosMapeamento: () => null },
+    './portfolio/GraficosDiagnosticoPortfolio': { GraficosDiagnosticoPortfolio: () => null },
+    './portfolio/PrioridadesCruzadas': { PrioridadesCruzadas: () => null },
     '../store': { useStore: () => ({ projects: reais, projectsLoading: false }) }, recharts,
     '../auth/authStore': { useAuth: () => ({ readOnly: true }) },
   });
@@ -103,11 +106,11 @@ test('dashboard abre com dados reais e mostra a conclusão atual sem recorte de 
   assert.match(html, /Minhas visualizações/); assert.match(html, /Personalizar visualizações/);
   assert.doesNotMatch(html, /Acompanhamento dos projetos/);
   assert.match(html, /Metas concluídas/); assert.match(html, /Etapas concluídas/); assert.match(html, /Atividades concluídas/);
-  assert.ok(graficos.flat().some(row => row.organizacao === 'Comunidade Real' && row.percentualEtapas === 0));
+  assert.ok(graficos.flat().some(row => row.organizacao === 'Comunidade Real' && row.percentualAtividades === 50));
   reais[0].goals[0].deliverables[0].activities[1].status = 'Concluído'; reais[0].progress = 100;
   graficos.length = 0;
   html = renderToStaticMarkup(React.createElement(PortfolioView));
-  assert.ok(graficos.flat().some(row => row.organizacao === 'Comunidade Real' && row.percentualEtapas === 50));
+  assert.ok(graficos.flat().some(row => row.organizacao === 'Comunidade Real' && row.percentualAtividades === 100));
   assert.match(html, /Atividades concluídas[\s\S]*?>2 /);
   reais[0].status = 'Suspenso';
   graficos.length = 0;
