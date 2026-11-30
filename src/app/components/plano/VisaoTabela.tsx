@@ -18,6 +18,8 @@ import { formatDateOnly } from "../../lib/dateOnly";
 import { dadosDaAtividade, errosDaEdicao } from "../../lib/edicaoLinhaPlano";
 import { tituloSemNumeroLegado } from "../../lib/tituloPlano";
 import { COLUNAS_PLANO, type ColunaPlano } from "../../lib/formatoPlano";
+import type { ItemOrcamento } from "../../lib/orcamento";
+import type { ResumoApoio } from "../../apoioInstitucional.server";
 import { useLargurasTabela, larguraInicialColuna } from "./useLargurasTabela";
 import {
   estaAtrasada,
@@ -34,6 +36,10 @@ export interface VisaoTabelaProps {
   metasCompletas?: Goal[];
   administrativo?: boolean;
   riscos: Risk[];
+  orcamentoItens?: ItemOrcamento[];
+  apoios?: ResumoApoio[];
+  apoiosCarregando?: boolean;
+  apoiosErro?: boolean;
   recolhidos: Set<string>;
   alternarRecolhido: (id: string) => void;
   codigos: Map<string, string>;
@@ -42,7 +48,7 @@ export interface VisaoTabelaProps {
   aoAbrirAtividade: (atividade: Activity, etapa: Deliverable, meta: Goal) => void;
   aoAbrirRisco: (risco: Risk) => void;
   aoAbrirAnexo: (atividade: Activity) => void;
-  aoAbrirAcompanhamento?: (tipo: 'meta' | 'etapa' | 'atividade', id: string, titulo: string) => void;
+  aoAbrirAcompanhamento?: (tipo: 'meta' | 'etapa' | 'atividade', id: string, titulo: string, apoioId?: string) => void;
   editar?: boolean;
   somenteEdicaoGlobal?: boolean;
   colunas?: readonly ColunaPlano[];
@@ -93,6 +99,10 @@ export function VisaoTabela({
   metasCompletas,
   administrativo = false,
   riscos,
+  orcamentoItens = [],
+  apoios = [],
+  apoiosCarregando = false,
+  apoiosErro = false,
   recolhidos,
   alternarRecolhido,
   codigos,
@@ -111,7 +121,7 @@ export function VisaoTabela({
   const store = useStore();
   const [conjunto, setConjunto] = useState<"planejamento" | "execucao" | "detalhes" | "todas">("planejamento");
   const grupos: Record<typeof conjunto, readonly ColunaPlano[]> = {
-    planejamento: ["Atividade", "Responsável", "Início previsto", "Fim previsto", "Status", "Progresso (%)", "Acompanhamento"],
+    planejamento: ["Atividade", "Responsável", "Início previsto", "Fim previsto", "Status", "Progresso (%)", "Nível risco", "Apoio institucional", "Execução financeira"],
     execucao: ["Atividade", "Responsável", "Início", "Fim", "Status", "Progresso (%)", "Justificativa de atraso", "Acompanhamento"],
     detalhes: ["Atividade", "Observações / resultado esperado", "Nível risco", "Vínculo orçamentário", "Anexo", "Acompanhamento"],
     todas: COLUNAS_PLANO,
@@ -314,6 +324,21 @@ export function VisaoTabela({
           String(d[nome] ?? "") || ausente
         );
       switch (c) {
+        case "Apoio institucional": {
+          if(l.tipo === 'tarefa') return ausente;
+          if(apoiosCarregando) return <span className="text-muted-foreground">Carregando…</span>;
+          if(apoiosErro) return <span className="text-destructive">Não carregado</span>;
+          const vinculados = apoios.filter(a=>a.tipo===l.tipo && a.itemId===l.id);
+          if(!vinculados.length) return ausente;
+          return <div className="space-y-1">{vinculados.map(a=><button key={a.id} type="button" className="block w-full text-left hover:underline" disabled={!aoAbrirAcompanhamento} onClick={()=>aoAbrirAcompanhamento?.(l.tipo as 'meta' | 'etapa' | 'atividade',l.id,l.dados.nome,a.id)}><span className={`block font-semibold ${a.classificacao==='Condicionante'?'text-destructive':'text-emerald-700'}`}>{a.classificacao}</span><span className="block">{a.titulo}</span><span className="text-muted-foreground">{[a.executor,a.suporte].filter(Boolean).join(' / ')}</span></button>)}</div>;
+        }
+        case "Execução financeira": {
+          if (l.tipo !== 'meta') return ausente;
+          const itens = orcamentoItens.filter(item => item.metaId === l.id && item.valorExecutado !== null);
+          if (!itens.length) return ausente;
+          const total = itens.reduce((soma, item) => soma + (item.valorExecutado ?? 0), 0);
+          return <span title="Soma dos valores executados dos itens vinculados a esta meta">{total.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</span>;
+        }
         case "Acompanhamento":
           return l.tipo !== 'tarefa' && aoAbrirAcompanhamento ? <button type="button" className="underline" onClick={() => aoAbrirAcompanhamento(l.tipo as 'meta' | 'etapa' | 'atividade', l.id, l.dados.nome)} aria-label={`Acompanhamento: ${l.dados.nome}`}>Ver</button> : ausente;
         case "Atividade":

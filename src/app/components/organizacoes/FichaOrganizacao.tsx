@@ -115,26 +115,22 @@ export function FichaOrganizacao({ rota, aoNavegar }: FichaOrganizacaoProps) {
             <DadosCadastrais org={org} aoAbrirProjeto={id => ir({ secao: 'projeto', projetoId: id })} />
           )}
           {rota.secao === 'encaminhamentos' && (
-            // Slide 5: encaminhamentos à esquerda, post-its à direita.
             <div>
-            <h2 className="px-4 sm:px-7 pt-6 text-lg font-semibold">Histórico de Acompanhamento</h2>
-            <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px]">
+            <h2 className="px-4 sm:px-7 pt-6 text-lg font-semibold">Checklist geral de encaminhamentos</h2>
               <AbaEncaminhamentos
                 org={org}
                 foco={rota.foco ?? null}
                 aoVerRegistro={id => ir({ secao: 'registros', foco: id })}
               />
-              <div className="px-4 sm:px-7 xl:pl-0 pb-7 xl:pt-7">
-                <div className="bg-card rounded-xl border" style={{ borderColor: 'var(--border)' }}>
+              <details className="mx-4 sm:mx-7 mb-5 rounded-xl border bg-card">
+                <summary className="cursor-pointer p-4 text-sm font-semibold">Notas da organização</summary>
                   <NotasDaOrganizacao org={org} />
-                </div>
-              </div>
-            </div>
+              </details>
             </div>
           )}
           {rota.secao === 'encaminhamentos' && (
             <section aria-label="Histórico de contatos" className="border-t">
-              <h2 className="px-4 sm:px-7 pt-6 text-lg font-semibold">Histórico de contatos</h2>
+              <h2 className="px-4 sm:px-7 pt-6 text-lg font-semibold">Histórico de acompanhamento</h2>
               <AbaRegistrosContato org={org} foco={rota.foco ?? null}
                 aoVerEncaminhamentos={id => ir({ secao: 'encaminhamentos', foco: id })} />
             </section>

@@ -15,6 +15,8 @@
  * rolam junto com a página do projeto, e só o topo do cabeçalho fica fixo.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { listarResumoApoiosProjeto } from "../../apoioInstitucional.server";
 import { usePopupChave } from "../PopupNavegacao";
 import {
   Download,
@@ -106,13 +108,14 @@ export function TabPlanoTrabalho({
   somenteRiscos?: boolean;
 }) {
   const p = project as ProjectExt;
+  const resumoApoios = useQuery({queryKey:['resumo-apoios-projeto',p.id],queryFn:()=>listarResumoApoiosProjeto({data:{projetoId:p.id}}),enabled:!somenteRiscos});
   const { updateActivityStatus, setResponsavel } = useStore();
   const { readOnly } = useAuth();
-  const [acompanhamento, setAcompanhamento] = useState<ContextoAcompanhamento | null>(null);
+  const [acompanhamento, setAcompanhamento] = useState<(ContextoAcompanhamento & { apoioId?: string }) | null>(null);
   const [solicitacoesAbertas, setSolicitacoesAbertas] = useState(false);
-  const abrirAcompanhamento = (tipo: ContextoAcompanhamento['tipo'], itemId: string, titulo: string) => {
+  const abrirAcompanhamento = (tipo: ContextoAcompanhamento['tipo'], itemId: string, titulo: string, apoioId?: string) => {
     if (pendentes.size || conclusaoPendente) { toast.error('Salve ou cancele as alterações antes de abrir o acompanhamento.'); return; }
-    setAcompanhamento({ projetoId: p.id, tipo, itemId, titulo });
+    setAcompanhamento({ projetoId: p.id, tipo, itemId, titulo, apoioId });
   };
   const [visao, setVisao] = useState<Visao>(somenteRiscos ? "riscos" : "gantt");
   const { formato } = useFormatoPlano();
@@ -548,6 +551,10 @@ export function TabPlanoTrabalho({
               metas={metasVisiveis}
               metasCompletas={metas}
               riscos={riscos}
+              orcamentoItens={p.orcamentoItens}
+              apoios={resumoApoios.data ?? []}
+              apoiosCarregando={resumoApoios.isLoading}
+              apoiosErro={!!resumoApoios.error}
               editar={edicaoAberta}
               somenteEdicaoGlobal
               colunas={formato.colunas}
@@ -733,7 +740,7 @@ export function TabPlanoTrabalho({
             />
           );
         })()}
-      {acompanhamento && p.organizacao?.id && <AcompanhamentoItem organizacaoId={p.organizacao.id} contexto={acompanhamento} aoFechar={() => setAcompanhamento(null)} />}
+      {acompanhamento && p.organizacao?.id && <AcompanhamentoItem organizacaoId={p.organizacao.id} contexto={acompanhamento} apoioInicial={acompanhamento.apoioId} aoFechar={() => setAcompanhamento(null)} />}
       {solicitacoesAbertas && <SolicitacoesMudanca projeto={p} aoFechar={() => setSolicitacoesAbertas(false)} />}
     </div>
   );

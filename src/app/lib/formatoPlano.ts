@@ -12,6 +12,8 @@ export const COLUNAS_PLANO = [
   "Progresso (%)",
   "Justificativa de atraso",
   "Nível risco",
+  "Apoio institucional",
+  "Execução financeira",
   "Vínculo orçamentário",
   "Anexo",
   "Acompanhamento",

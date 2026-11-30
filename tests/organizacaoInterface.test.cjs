@@ -154,6 +154,17 @@ test('plano administrativo renderiza tabela e controles comuns sem abrir projeto
   }
 });
 
+test('tabela do plano mostra o apoio e a execução da meta correspondente', () => {
+  const { VisaoTabela } = carregarInterface('src/app/components/plano/VisaoTabela.tsx', { readOnly: true });
+  const metas = [{ id:'meta-a', name:'Meta A', deliverables:[] }, { id:'meta-b', name:'Meta B', deliverables:[] }];
+  const props = { metas, riscos:[], recolhidos:new Set(), alternarRecolhido(){}, codigos:new Map(), aoAbrirMeta(){}, aoAbrirEtapa(){}, aoAbrirAtividade(){}, aoAbrirRisco(){}, aoAbrirAnexo(){}, aoAbrirAcompanhamento(){}, apoios:[{id:'apoio-1',tipo:'meta',itemId:'meta-a',titulo:'Apoio real',classificacao:'Condicionante',status:'Em andamento',executor:'Equipe',suporte:'Parceiro'}], orcamentoItens:[{metaId:'meta-a',valorExecutado:1250},{metaId:'meta-b',valorExecutado:null}] };
+  const html=renderToStaticMarkup(React.createElement(VisaoTabela,props));
+  assert.match(html,/Apoio real/); assert.match(html,/Condicionante/); assert.match(html,/1\.250,00/);
+  assert.equal((html.match(/Apoio real/g)??[]).length,1);
+  const erro=renderToStaticMarkup(React.createElement(VisaoTabela,{...props,apoios:[],apoiosErro:true}));
+  assert.match(erro,/Não carregado/);
+});
+
 test('orçamento exibe a meta real de cada item e diferencia legado sem vínculo', () => {
   const item = { id: 'item-a', grupo: 'Materiais', ordem: 1, categoria: 'Consumo', descricao: 'Computador', qtd: 1, unidade: 'un', qtdUnidades: 1, valorUnitario: 10, valorProposto: 10, valorPlanejado: 10, valorExecutado: null, dataCompra: null, justificativaDiferenca: '', execucaoConcluida: false, situacao: 'Ativo', motivoExclusao: null, riscoId: null };
   const project = { id: 7, goals: [{ id: 'meta-a', name: 'Estruturação', deliverables: [] }], orcamentoItens: [{ ...item, metaId: 'meta-a' }, { ...item, id: 'item-b', descricao: 'Legado', metaId: null }], orcamentoNotas: [] };

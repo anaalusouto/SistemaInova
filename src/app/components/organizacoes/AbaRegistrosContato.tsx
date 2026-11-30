@@ -143,6 +143,7 @@ export function AbaRegistrosContato({
                   )}
                 </div>
 
+                <div className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
                 <dl className="mt-2 grid grid-cols-1 sm:grid-cols-[110px_1fr] gap-x-3 gap-y-1.5" style={{ fontSize: '0.8rem' }}>
                   <dt style={{ color: 'var(--ink-5)', fontWeight: 600, fontSize: '0.72rem' }}>Participantes</dt>
                   <dd style={{ color: r.participantes.length ? 'var(--ink-2)' : 'var(--ink-5)', fontStyle: r.participantes.length ? undefined : 'italic' }}>
@@ -151,6 +152,14 @@ export function AbaRegistrosContato({
                   <dt style={{ color: 'var(--ink-5)', fontWeight: 600, fontSize: '0.72rem' }}>Resumo</dt>
                   <dd style={{ color: 'var(--ink-1)', whiteSpace: 'pre-line' }}>{r.resumo}</dd>
                 </dl>
+                <div className="mt-2 min-w-0 rounded-lg border p-3 text-xs">
+                  <p className="mb-2 font-semibold">Encaminhamentos gerados: {encs.length}</p>
+                  {encs.length === 0 ? <p className="text-muted-foreground">Nenhum encaminhamento gerado neste registro.</p> :
+                    <ul className="space-y-1">{encs.map(enc => <li key={enc.id} className="rounded border px-2 py-1 [overflow-wrap:anywhere]">
+                      {enc.descricao} <span className="font-medium text-muted-foreground">· {enc.status}</span>
+                    </li>)}</ul>}
+                </div>
+                </div>
 
                 {(r.anexo || encs.length > 0) && (
                   <div className="mt-3 flex items-center gap-3 flex-wrap" style={{ fontSize: '0.72rem' }}>
@@ -274,6 +283,8 @@ function FormularioRegistro({
           <button onClick={aoFechar} aria-label="Fechar"><X size={16} /></button>
         </div>
 
+        <fieldset className="space-y-3 rounded-lg border p-3">
+        <legend className="px-1 text-sm font-semibold">Informações do acompanhamento</legend>
         {!form.id && opcoes && <label className="text-sm">Vínculo com item do plano (opcional)
           <select className="mt-1 block w-full rounded border p-2" value={contexto ? `${contexto.tipo}:${contexto.itemId}` : ''} onChange={e => aoMudarContexto(opcoes.find(c => `${c.tipo}:${c.itemId}` === e.target.value) ?? null)}>
             <option value="">Sem vínculo</option>{opcoes.map(c => <option key={`${c.tipo}:${c.itemId}`} value={`${c.tipo}:${c.itemId}`}>{c.tipo} · {c.titulo}</option>)}
@@ -321,23 +332,27 @@ function FormularioRegistro({
           <AreaTexto valor={form.resumo} aoMudar={v => alterar('resumo', v)} linhas={4} />
         </Campo>
 
-        {/* RF-009: um arquivo por registro. O anexo precisa de um registro já
-            gravado a que se vincular, por isso só funciona na edição. */}
-        <CampoAnexo projetoId={null} logComunicacaoId={form.id} anexo={anexo} rotulo="Anexar arquivo ao registro" />
+        </fieldset>
 
         {!form.id && <fieldset className="space-y-3 rounded border p-3">
           <legend className="px-1 text-sm font-semibold">Encaminhamentos deste contato</legend>
-          {acoes.map((acao, i) => <div key={i} className="space-y-2 rounded border p-3">
+          {acoes.map((acao, i) => <div key={i} className="grid gap-2 rounded border p-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
             <Campo rotulo={`Ação ${i + 1}`} obrigatorio><Texto valor={acao.descricao} aoMudar={v => aoMudarAcoes(acoes.map((a, n) => n === i ? { ...a, descricao: v } : a))} /></Campo>
+            <Campo rotulo="Prazo"><Data valor={acao.dataFim} aoMudar={v => aoMudarAcoes(acoes.map((a, n) => n === i ? { ...a, dataFim: v } : a))} /></Campo>
             <Campo rotulo="Responsável"><select className="w-full rounded border bg-card p-2 text-sm" value={acao.responsavelUsuarioId ?? ''} onChange={e => {
               const pessoa = pessoas.find(p => p.id === e.target.value);
               aoMudarAcoes(acoes.map((a, n) => n === i ? { ...a, responsavelUsuarioId: pessoa?.id ?? null, responsavel: pessoa?.name ?? '' } : a));
             }}><option value="">Não informado</option>{pessoas.filter(p => p.id).map(p => <option key={p.id} value={p.id}>{p.name} ({p.login})</option>)}</select></Campo>
-            <Campo rotulo="Prazo"><Data valor={acao.dataFim} aoMudar={v => aoMudarAcoes(acoes.map((a, n) => n === i ? { ...a, dataFim: v } : a))} /></Campo>
-            <button type="button" className="text-sm underline" onClick={() => aoMudarAcoes(acoes.filter((_, n) => n !== i))}>Remover ação {i + 1}</button>
+            <button type="button" className="rounded p-2 text-destructive hover:bg-accent" aria-label={`Remover ação ${i + 1}`} onClick={() => aoMudarAcoes(acoes.filter((_, n) => n !== i))}><Trash2 size={15} /></button>
           </div>)}
           <button type="button" className="text-sm underline" onClick={() => aoMudarAcoes([...acoes, { organizacaoId: form.organizacaoId, descricao: '', responsavel: '', dataInicio: null, dataFim: null, status: 'A iniciar', origem: null }])}>Adicionar encaminhamento</button>
         </fieldset>}
+
+        <fieldset className="space-y-2 rounded-lg border p-3">
+          <legend className="px-1 text-sm font-semibold">Documento do acompanhamento</legend>
+          {!form.id && <p className="text-xs text-muted-foreground">Salve o registro e abra a edição para anexar um arquivo.</p>}
+          <CampoAnexo projetoId={null} logComunicacaoId={form.id} anexo={anexo} rotulo="Anexar arquivo ao registro" />
+        </fieldset>
 
         <p style={{ fontSize: '0.7rem', color: 'var(--ink-5)' }}>
           Tarefas que saíram deste contato vão para a aba Encaminhamentos, com este registro como origem.
