@@ -21,6 +21,7 @@ export interface PublicUser {
   ultimoAcesso: string | null;
   /** Foto de perfil como data URL (já redimensionada/comprimida no cliente). */
   avatarUrl: string | null;
+  tagCesupa?: boolean;
 }
 
 /** Retornado só pelo login — inclui o e-mail, que listarPessoas/listarUsuarios não expõem a qualquer um. */
@@ -57,7 +58,7 @@ function verifyPassword(password: string, stored: string): boolean {
 function toPublicUser(row: any): PublicUser {
   return {
     id: row.id, login: row.login, displayName: row.nome_exibicao, role: row.papel, adminOverride: row.admin_override,
-    ultimoAcesso: row.ultimo_acesso ?? null, avatarUrl: row.avatar_data_url ?? null,
+    ultimoAcesso: row.ultimo_acesso ?? null, avatarUrl: row.avatar_data_url ?? null, tagCesupa: row.tag_cesupa === true,
   };
 }
 
@@ -153,7 +154,7 @@ export const listarUsuarios = createServerFn({ method: 'POST' })
 
 /** Cria um novo usuário — só para admins. */
 export const criarUsuario = createServerFn({ method: 'POST' })
-  .validator((d: AdminAction & { login: string; senha: string; nomeExibicao: string; role: UserRole; adminOverride?: boolean; email?: string }) => d)
+  .validator((d: AdminAction & { login: string; senha: string; nomeExibicao: string; role: UserRole; adminOverride?: boolean; email?: string; tagCesupa?: boolean }) => d)
   .handler(async ({ data }): Promise<void> => {
     const supabaseAdmin = await requireAdmin(data.actingLogin, data.actingSenha);
     const login = data.login.trim();
@@ -162,19 +163,23 @@ export const criarUsuario = createServerFn({ method: 'POST' })
     if (existing) throw new Error('Já existe um usuário com esse login.');
     const { error } = await supabaseAdmin.from('usuarios').insert({
       login, senha_hash: hashPassword(data.senha), nome_exibicao: data.nomeExibicao.trim(),
-      papel: data.role, admin_override: !!data.adminOverride, email: data.email?.trim() || null,
+      papel: data.role, admin_override: !!data.adminOverride, email: data.email?.trim() || null, tag_cesupa: data.tagCesupa === true,
     });
     if (error) throw new Error(error.message);
   });
 
 /** Atualiza papel/override/e-mail/senha de um usuário existente — só para admins. */
 export const atualizarUsuario = createServerFn({ method: 'POST' })
-  .validator((d: AdminAction & { alvoLogin: string; role?: UserRole; adminOverride?: boolean; email?: string | null; novaSenha?: string; nomeExibicao?: string }) => d)
+  .validator((d: AdminAction & { alvoLogin: string; role?: UserRole; adminOverride?: boolean; email?: string | null; novaSenha?: string; nomeExibicao?: string; tagCesupa?: boolean }) => d)
   .handler(async ({ data }): Promise<void> => {
     const supabaseAdmin = await requireAdmin(data.actingLogin, data.actingSenha);
     const patch: Record<string, unknown> = {};
     if (data.role !== undefined) patch.papel = data.role;
     if (data.adminOverride !== undefined) patch.admin_override = data.adminOverride;
+    if (data.tagCesupa !== undefined) {
+      if (typeof data.tagCesupa !== 'boolean') throw new Error('Tag CESUPA inválida.');
+      patch.tag_cesupa = data.tagCesupa;
+    }
     if (data.email !== undefined) patch.email = data.email?.trim() || null;
     if (data.nomeExibicao !== undefined) patch.nome_exibicao = data.nomeExibicao.trim();
     if (data.novaSenha) patch.senha_hash = hashPassword(data.novaSenha);

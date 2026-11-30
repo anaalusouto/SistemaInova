@@ -14,6 +14,7 @@ export const COLUNAS_PLANO = [
   "Nível risco",
   "Vínculo orçamentário",
   "Anexo",
+  "Acompanhamento",
 ] as const;
 export type ColunaPlano = (typeof COLUNAS_PLANO)[number];
 export interface FormatoPlano {

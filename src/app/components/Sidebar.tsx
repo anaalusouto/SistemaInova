@@ -243,7 +243,7 @@ function ArvoreOrganizacao({ rota, aoNavegar }: { rota: RotaOrg; aoNavegar: (r: 
       </button>
       <div id={`menu-secoes-${orgId}`} hidden={!aberta}>
       {SECOES_ORG.map(s => {
-        const ativo = rota.secao === s.id || (s.id === 'projetos' && rota.secao === 'projeto');
+        const ativo = rota.secao === s.id || (s.id === 'projetos' && rota.secao === 'projeto') || (s.id === 'encaminhamentos' && rota.secao === 'registros');
         return (
           <div key={s.id}>
             <button type="button" onClick={() => ir(s.id === 'projetos'

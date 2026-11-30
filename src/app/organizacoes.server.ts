@@ -14,7 +14,7 @@ import {
   categoriaDe, tipoDe, ordenarRegistros, ordenarEncaminhamentos,
   validarRegistro, validarEncaminhamento, juntarErros,
   type OrganizacaoResumo, type OrganizacaoFicha, type ProjetoDaOrganizacao, type NotaOrganizacao, type RegistroContato, type Encaminhamento,
-  type RegistroContatoInput, type EncaminhamentoInput, type PessoaReferencia,
+  type RegistroContatoInput, type EncaminhamentoInput, type PessoaReferencia, type NovoAcompanhamentoInput,
   LIMITE_NOTA,
 } from './lib/organizacoes';
 
@@ -73,6 +73,9 @@ export function mapRegistro(r: any): RegistroContato {
     resumo: r.resumo ?? '',
     meio: r.meio ?? null,
     projetoId: r.projeto_id ?? null,
+    acompanhamentoTipo: r.acompanhamento_tipo ?? null,
+    acompanhamentoItemId: r.acompanhamento_item_id ?? null,
+    acompanhamentoProjetoId: r.acompanhamento_projeto_id ?? null,
     anexo: a
       ? {
           id: a.id, fileName: a.nome_arquivo, mimeType: a.tipo_mime ?? null,
@@ -223,6 +226,32 @@ export const criarRegistroContato = createServerFn({ method: 'POST' })
       .from('logs_comunicacao').insert(linhaRegistro(data)).select('id').single();
     if (error) throw new Error(error.message);
     return criado.id as string;
+  });
+
+export const criarContatoComAcoes = createServerFn({ method: 'POST' })
+  .validator((d: NovoAcompanhamentoInput) => d)
+  .handler(async ({ data }): Promise<string> => {
+    const sessao = await exigirEscrita();
+    const erros = validarRegistro(data.contato);
+    if (!Array.isArray(data.acoes) || data.acoes.length > 100) throw new Error('Lista de ações inválida.');
+    for (const acao of data.acoes) {
+      if (acao.organizacaoId !== data.contato.organizacaoId || acao.origem !== null) throw new Error('Ação inválida para esta organização.');
+      erros.push(...validarEncaminhamento(acao));
+    }
+    if (erros.length) throw new Error(juntarErros(erros));
+    const db = await getAdmin();
+    const acoes = [];
+    for (const acao of data.acoes) {
+      const linha = await linhaEncaminhamento(db, acao);
+      acoes.push({ ...acao, descricao: linha.descricao, responsavel: linha.responsavel ?? '' });
+    }
+    const { data: id, error } = await db.rpc('criar_contato_acompanhamento', {
+      p_chave: data.chave, p_comunidade: data.contato.organizacaoId,
+      p_projeto: data.contexto?.projetoId ?? null, p_tipo: data.contexto?.tipo ?? null,
+      p_item: data.contexto?.itemId ?? null, p_contato: data.contato, p_acoes: acoes, p_autor: sessao.displayName,
+    });
+    if (error) throw new Error(error.message);
+    return id as string;
   });
 
 export const atualizarRegistroContato = createServerFn({ method: 'POST' })

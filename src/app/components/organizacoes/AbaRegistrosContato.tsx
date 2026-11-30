@@ -14,40 +14,51 @@ import { useAudit } from '../../audit/auditStore';
 import { formatDateOnly } from '../../lib/dateOnly';
 import {
   MEIOS_CONTATO, NAO_INFORMADO, validarRegistro,
-  type OrganizacaoFicha, type RegistroContato, type RegistroContatoInput,
+  type OrganizacaoFicha, type RegistroContato, type RegistroContatoInput, type EncaminhamentoInput,
 } from '../../lib/organizacoes';
 import { CampoAnexo, abrirAnexo } from '../plano/CampoAnexo';
 import { Campo, Texto, AreaTexto, Data, Erros, Acoes, ConfirmarExclusao } from '../plano/camposFormulario';
 import { useEscritaOrganizacao } from './useOrganizacoes';
 import { useDestaque } from './useDestaque';
 import { BotaoNovo } from '../BotaoNovo';
+import { useStore } from '../../store';
 
 const hoje = () => new Date().toISOString().slice(0, 10);
 
 type Form = RegistroContatoInput & { id?: string };
+type Contexto = { projetoId: number; tipo: 'meta' | 'etapa' | 'atividade'; itemId: string; titulo: string };
 
 export function AbaRegistrosContato({
-  org, foco, aoVerEncaminhamentos,
+  org, foco, aoVerEncaminhamentos, contexto, iniciarNovo = false,
 }: {
   org: OrganizacaoFicha;
   /** Registro a destacar ao chegar de um encaminhamento. */
   foco: string | null;
   aoVerEncaminhamentos: (registroId: string) => void;
+  contexto?: Contexto;
+  iniciarNovo?: boolean;
 }) {
   const destaque = useDestaque(foco);
   const { user, readOnly } = useAuth();
+  const { projects } = useStore();
   const { log: audit } = useAudit();
   const escrita = useEscritaOrganizacao();
-  const [form, setForm] = useState<Form | null>(null);
+  const criarForm = (): Form => ({ organizacaoId: org.id, data: hoje(), hora: new Date().toTimeString().slice(0, 5), participantes: user?.displayName ? [user.displayName] : [], assunto: '', resumo: '', meio: 'Ligação' });
+  const [form, setForm] = useState<Form | null>(() => iniciarNovo && !readOnly ? criarForm() : null);
+  const [acoes, setAcoes] = useState<EncaminhamentoInput[]>([]);
+  const [chave, setChave] = useState(() => crypto.randomUUID());
+  const [escolhido, setEscolhido] = useState<Contexto | null>(contexto ?? null);
+  const opcoes: Contexto[] = (projects ?? []).filter(p => p.organizacao?.id === org.id).flatMap(p => p.goals.flatMap(m => [
+    { projetoId: p.id, tipo: 'meta' as const, itemId: m.id, titulo: `${p.code} / ${m.name}` },
+    ...m.deliverables.flatMap(e => [{ projetoId: p.id, tipo: 'etapa' as const, itemId: e.id, titulo: `${p.code} / ${m.name} / ${e.name}` },
+      ...e.activities.map(a => ({ projetoId: p.id, tipo: 'atividade' as const, itemId: a.id, titulo: `${p.code} / ${m.name} / ${e.name} / ${a.name}` }))]),
+  ]));
   const [excluindo, setExcluindo] = useState<RegistroContato | null>(null);
 
   const registrar = (action: string, detail: string) =>
     audit({ userLogin: user?.login ?? '—', area: 'organizações', action, detail: `${org.nome} · ${detail}`, kind: 'alteracao' });
 
-  const novo = () => setForm({
-    organizacaoId: org.id, data: hoje(), hora: new Date().toTimeString().slice(0, 5),
-    participantes: user?.displayName ? [user.displayName] : [], assunto: '', resumo: '', meio: 'Ligação',
-  });
+  const novo = () => { setAcoes([]); setEscolhido(contexto ?? null); setChave(crypto.randomUUID()); setForm(criarForm()); };
 
   const editar = (r: RegistroContato) => setForm({
     id: r.id, organizacaoId: org.id, data: r.data, hora: r.hora ?? '',
@@ -176,6 +187,7 @@ export function AbaRegistrosContato({
         <FormularioRegistro
           form={form}
           aoMudar={setForm}
+          acoes={acoes} aoMudarAcoes={setAcoes} contexto={escolhido ?? undefined} opcoes={contexto ? undefined : opcoes} aoMudarContexto={setEscolhido}
           anexo={form.id ? org.registros.find(r => r.id === form.id)?.anexo ?? null : null}
           aoFechar={() => setForm(null)}
           aoSalvar={async () => {
@@ -184,7 +196,7 @@ export function AbaRegistrosContato({
               registrar('editar registro de contato', `${formatDateOnly(form.data)} · ${form.assunto}`);
               toast.success('Registro atualizado.');
             } else {
-              await escrita.criarRegistro(form);
+              await escrita.criarContatoComAcoes({ chave, contato: form, contexto: escolhido ? { projetoId: escolhido.projetoId, tipo: escolhido.tipo, itemId: escolhido.itemId } : null, acoes });
               registrar('novo registro de contato', `${formatDateOnly(form.data)} · ${form.assunto}`);
               toast.success('Registro adicionado.');
             }
@@ -213,20 +225,27 @@ export function AbaRegistrosContato({
 }
 
 function FormularioRegistro({
-  form, aoMudar, anexo, aoFechar, aoSalvar,
+  form, aoMudar, anexo, aoFechar, aoSalvar, acoes, aoMudarAcoes, contexto, opcoes, aoMudarContexto,
 }: {
   form: Form;
   aoMudar: (f: Form) => void;
   anexo: RegistroContato['anexo'];
   aoFechar: () => void;
   aoSalvar: () => Promise<void>;
+  acoes: EncaminhamentoInput[];
+  aoMudarAcoes: (a: EncaminhamentoInput[]) => void;
+  contexto?: Contexto;
+  opcoes?: Contexto[];
+  aoMudarContexto: (c: Contexto | null) => void;
 }) {
   const [erros, setErros] = useState<string[]>([]);
   const [salvando, setSalvando] = useState(false);
+  const pessoas = usePeople();
   const alterar = <K extends keyof Form>(campo: K, valor: Form[K]) => aoMudar({ ...form, [campo]: valor });
 
   const salvar = async () => {
     const e = validarRegistro(form);
+    for (const acao of acoes) if (!acao.descricao.trim()) e.push('Informe a descrição de cada encaminhamento.');
     setErros(e);
     if (e.length) return;
     setSalvando(true);
@@ -254,6 +273,12 @@ function FormularioRegistro({
           </h3>
           <button onClick={aoFechar} aria-label="Fechar"><X size={16} /></button>
         </div>
+
+        {!form.id && opcoes && <label className="text-sm">Vínculo com item do plano (opcional)
+          <select className="mt-1 block w-full rounded border p-2" value={contexto ? `${contexto.tipo}:${contexto.itemId}` : ''} onChange={e => aoMudarContexto(opcoes.find(c => `${c.tipo}:${c.itemId}` === e.target.value) ?? null)}>
+            <option value="">Sem vínculo</option>{opcoes.map(c => <option key={`${c.tipo}:${c.itemId}`} value={`${c.tipo}:${c.itemId}`}>{c.tipo} · {c.titulo}</option>)}
+          </select></label>}
+        {!form.id && !opcoes && contexto && <p className="rounded border p-2 text-sm">Vínculo: {contexto.tipo} · {contexto.titulo}</p>}
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Campo rotulo="Data" obrigatorio>
@@ -299,6 +324,20 @@ function FormularioRegistro({
         {/* RF-009: um arquivo por registro. O anexo precisa de um registro já
             gravado a que se vincular, por isso só funciona na edição. */}
         <CampoAnexo projetoId={null} logComunicacaoId={form.id} anexo={anexo} rotulo="Anexar arquivo ao registro" />
+
+        {!form.id && <fieldset className="space-y-3 rounded border p-3">
+          <legend className="px-1 text-sm font-semibold">Encaminhamentos deste contato</legend>
+          {acoes.map((acao, i) => <div key={i} className="space-y-2 rounded border p-3">
+            <Campo rotulo={`Ação ${i + 1}`} obrigatorio><Texto valor={acao.descricao} aoMudar={v => aoMudarAcoes(acoes.map((a, n) => n === i ? { ...a, descricao: v } : a))} /></Campo>
+            <Campo rotulo="Responsável"><select className="w-full rounded border bg-card p-2 text-sm" value={acao.responsavelUsuarioId ?? ''} onChange={e => {
+              const pessoa = pessoas.find(p => p.id === e.target.value);
+              aoMudarAcoes(acoes.map((a, n) => n === i ? { ...a, responsavelUsuarioId: pessoa?.id ?? null, responsavel: pessoa?.name ?? '' } : a));
+            }}><option value="">Não informado</option>{pessoas.filter(p => p.id).map(p => <option key={p.id} value={p.id}>{p.name} ({p.login})</option>)}</select></Campo>
+            <Campo rotulo="Prazo"><Data valor={acao.dataFim} aoMudar={v => aoMudarAcoes(acoes.map((a, n) => n === i ? { ...a, dataFim: v } : a))} /></Campo>
+            <button type="button" className="text-sm underline" onClick={() => aoMudarAcoes(acoes.filter((_, n) => n !== i))}>Remover ação {i + 1}</button>
+          </div>)}
+          <button type="button" className="text-sm underline" onClick={() => aoMudarAcoes([...acoes, { organizacaoId: form.organizacaoId, descricao: '', responsavel: '', dataInicio: null, dataFim: null, status: 'A iniciar', origem: null }])}>Adicionar encaminhamento</button>
+        </fieldset>}
 
         <p style={{ fontSize: '0.7rem', color: 'var(--ink-5)' }}>
           Tarefas que saíram deste contato vão para a aba Encaminhamentos, com este registro como origem.

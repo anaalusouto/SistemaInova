@@ -202,7 +202,8 @@ test('demanda 19: cada nível mantém o mesmo número de células e o risco fica
   const html=renderToStaticMarkup(React.createElement(VisaoTabela,{metas:[{id:'m',name:'Meta',deliverables:[{...etapa,activities:[{...atividade,riskOriginId:'r1',tasks:[{id:'t',title:'Tarefa',order:1}]}]}]}], riscos:[{id:'r1',stageId:'e',status:'Aberto',severity:12}],recolhidos:new Set(),codigos:new Map(),editar:true}));
   const linhas=[...html.matchAll(/<tr data-tipo="([^"]+)"[^>]*>(.*?)<\/tr>/g)];
   assert.equal(linhas.length,4);
-  for(const [,tipo,conteudo] of linhas){assert.equal((conteudo.match(/<td /g)||[]).length,12);assert.equal(conteudo.includes('Abrir risco da etapa'),tipo==='etapa');}
+  const qtdColunas = (html.match(/<thead[\s\S]*?<\/thead>/)?.[0].match(/<th\b/g) || []).length;
+  for(const [,tipo,conteudo] of linhas){assert.equal((conteudo.match(/<td /g)||[]).length,qtdColunas);assert.equal(conteudo.includes('Abrir risco da etapa'),tipo==='etapa');}
   assert.doesNotMatch(html, /<input|<textarea|Salvar linha/);
   assert.deepEqual(atividade,antes);
 });
@@ -272,6 +273,7 @@ test('R05: projeto mantem abas e resumo sem duplicar encaminhamentos', () => {
     '../audit/auditStore': { useAudit: () => ({ log() {} }) },
     './project-tabs/ResumoProjetoTopo': { ResumoProjetoTopo: () => null },
     './project-tabs/TabDescricao': { TabDescricao: () => null },
+    './project-tabs/UsuariosDoProjeto': { UsuariosDoProjeto: () => null },
     './plano/TabPlanoTrabalho': { TabPlanoTrabalho: Plano },
     './orcamento/TabOrcamento': { TabOrcamento: () => null },
     './project-tabs/TabFinanceiro': { TabFinanceiro: () => null },

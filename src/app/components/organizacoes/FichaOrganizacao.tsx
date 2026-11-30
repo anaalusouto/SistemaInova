@@ -55,8 +55,8 @@ export function FichaOrganizacao({ rota, aoNavegar }: FichaOrganizacaoProps) {
     );
   }
 
-  const secaoMenu = rota.secao === 'projeto' ? 'projetos' : rota.secao;
-  const contagem: Partial<Record<typeof secaoMenu, number>> = {
+  const secaoMenu = rota.secao === 'projeto' ? 'projetos' : rota.secao === 'registros' ? 'encaminhamentos' : rota.secao;
+  const contagem: Partial<Record<import('../../lib/navegacaoOrg').SecaoOrg, number>> = {
     encaminhamentos: org.pendentes,
     registros: org.registros.length,
   };
@@ -116,6 +116,8 @@ export function FichaOrganizacao({ rota, aoNavegar }: FichaOrganizacaoProps) {
           )}
           {rota.secao === 'encaminhamentos' && (
             // Slide 5: encaminhamentos à esquerda, post-its à direita.
+            <div>
+            <h2 className="px-4 sm:px-7 pt-6 text-lg font-semibold">Histórico de Acompanhamento</h2>
             <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px]">
               <AbaEncaminhamentos
                 org={org}
@@ -128,6 +130,14 @@ export function FichaOrganizacao({ rota, aoNavegar }: FichaOrganizacaoProps) {
                 </div>
               </div>
             </div>
+            </div>
+          )}
+          {rota.secao === 'encaminhamentos' && (
+            <section aria-label="Histórico de contatos" className="border-t">
+              <h2 className="px-4 sm:px-7 pt-6 text-lg font-semibold">Histórico de contatos</h2>
+              <AbaRegistrosContato org={org} foco={rota.foco ?? null}
+                aoVerEncaminhamentos={id => ir({ secao: 'encaminhamentos', foco: id })} />
+            </section>
           )}
           {rota.secao === 'registros' && (
             <AbaRegistrosContato

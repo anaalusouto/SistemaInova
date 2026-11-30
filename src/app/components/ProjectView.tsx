@@ -5,6 +5,7 @@ import { useStore, type ProjectExt } from "../store";
 import { TituloNavegacao } from "./TituloNavegacao";
 import { ResumoProjetoTopo } from "./project-tabs/ResumoProjetoTopo";
 import { TabDescricao } from "./project-tabs/TabDescricao";
+import { UsuariosDoProjeto } from "./project-tabs/UsuariosDoProjeto";
 import { TabPlanoTrabalho, type PedidoVisaoPlano } from "./plano/TabPlanoTrabalho";
 import { TabOrcamento } from "./orcamento/TabOrcamento";
 import { TabFinanceiro } from "./project-tabs/TabFinanceiro";
@@ -109,7 +110,7 @@ export function ProjectView({
       <NavegacaoModulo abas={tabs.map(({ icon: Icon, ...tab }) => ({ ...tab, icone: <Icon size={14} aria-hidden /> }))} atual={activeTab} aoMudar={mudarAba} rotulo="Abas do projeto" bloqueado={haPendencias} />
       <div className="project-layout modulo-bloco">
         <div className="project-main min-w-0">
-          {activeTab === "descricao" && <TabDescricao project={project} />}
+          {activeTab === "descricao" && <><TabDescricao project={project} /><UsuariosDoProjeto projetoId={project.id} /></>}
           {activeTab === "plano" && (
             <TabPlanoTrabalho
               project={project}

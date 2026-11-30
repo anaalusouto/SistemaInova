@@ -39,8 +39,7 @@ export function resolverProjetoOrg<T extends { id: number }>(projetos: readonly 
 export const SECOES_ORG: { id: Exclude<SecaoOrg, 'projeto'>; rotulo: string; emConstrucao?: boolean }[] = [
   { id: 'projetos', rotulo: 'Projeto' },
   { id: 'mapeamento', rotulo: 'Mapeamento' },
-  { id: 'encaminhamentos', rotulo: 'Encaminhamento' },
-  { id: 'registros', rotulo: 'Registro de Contato' },
+  { id: 'encaminhamentos', rotulo: 'Histórico de Acompanhamento' },
   { id: 'dados', rotulo: 'Cadastro' },
 ];
 

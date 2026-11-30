@@ -142,6 +142,9 @@ export interface RegistroContato {
   meio: string | null;
   /** Projeto de onde o registro veio, quando veio de um. */
   projetoId: number | null;
+  acompanhamentoTipo?: 'meta' | 'etapa' | 'atividade' | null;
+  acompanhamentoItemId?: string | null;
+  acompanhamentoProjetoId?: number | null;
   anexo: AnexoRegistro | null;
   criadoEm: string;
   atualizadoEm: string;
@@ -259,6 +262,13 @@ export interface RegistroContatoInput {
   assunto: string;
   resumo: string;
   meio: string;
+}
+
+export interface NovoAcompanhamentoInput {
+  chave: string;
+  contato: RegistroContatoInput;
+  contexto: { projetoId: number; tipo: 'meta' | 'etapa' | 'atividade'; itemId: string } | null;
+  acoes: EncaminhamentoInput[];
 }
 
 export function validarRegistro(d: RegistroContatoInput): string[] {

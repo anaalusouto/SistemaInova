@@ -31,12 +31,13 @@ type Form = EncaminhamentoInput & { id?: string };
 type TipoOrigem = 'nenhuma' | 'contato' | 'texto' | 'risco';
 
 export function AbaEncaminhamentos({
-  org, foco, aoVerRegistro,
+  org, foco, aoVerRegistro, somenteVinculados = false,
 }: {
   org: OrganizacaoFicha;
   /** Registro de contato em foco: os encaminhamentos que nasceram dele ficam destacados. */
   foco: string | null;
   aoVerRegistro: (registroId: string) => void;
+  somenteVinculados?: boolean;
 }) {
   const { user, readOnly } = useAuth();
   const pessoas = usePeople();
@@ -102,12 +103,12 @@ export function AbaEncaminhamentos({
             </label>
           )}
         </div>
-        {!readOnly && (
+        {!readOnly && !somenteVinculados && (
           <BotaoNovo onClick={novo} className="self-start sm:self-auto">Novo encaminhamento</BotaoNovo>
         )}
       </div>
 
-      <TabelaEncaminhamentos org={org} foco={foco} linhas={linhas} mostrarConcluidos={mostrarConcluidos} readOnly={readOnly} pessoas={pessoas} textoOrigem={textoOrigem} aoConsultar={id => setConsulta(`enc:${id}`)} aoContato={id => setConsulta(`contato:${id}`)} aoEditar={editar} aoExcluir={setExcluindo} />
+      <TabelaEncaminhamentos org={org} foco={foco} linhas={linhas} mostrarConcluidos={mostrarConcluidos} readOnly={readOnly} pessoas={pessoas} textoOrigem={textoOrigem} aoConsultar={id => setConsulta(`enc:${id}`)} aoContato={id => setConsulta(`contato:${id}`)} aoEditar={editar} aoExcluir={setExcluindo} omitirPlano={somenteVinculados} />
 
       {visto && <PopupDetalhe titulo="Encaminhamento" descricao={org.nome} aoFechar={() => setConsulta(null)}
         acoes={!readOnly ? <BotaoAcao aoClicar={() => { setConsulta(null); editar(visto); }}><Pencil size={12} /> Editar encaminhamento</BotaoAcao> : undefined}>

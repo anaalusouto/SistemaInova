@@ -63,6 +63,8 @@ import { useFormatoPlano } from "../../theme/useFormatoPlano";
 import { VisaoOrdenacao } from "./VisaoOrdenacao";
 import { NavegacaoPlano, type SelecaoPlano } from "./NavegacaoPlano";
 import { ReclassificarRegistro } from "./ReclassificarRegistro";
+import { AcompanhamentoItem, type ContextoAcompanhamento } from "./AcompanhamentoItem";
+import { SolicitacoesMudanca } from "./SolicitacoesMudanca";
 
 type Visao = "tabela" | "gantt" | "kanban" | "riscos" | "ordenar";
 export type PedidoVisaoPlano = { visao: "tabela" | "riscos" | "ordenar"; contador: number; somenteAbertos?: boolean };
@@ -106,6 +108,12 @@ export function TabPlanoTrabalho({
   const p = project as ProjectExt;
   const { updateActivityStatus, setResponsavel } = useStore();
   const { readOnly } = useAuth();
+  const [acompanhamento, setAcompanhamento] = useState<ContextoAcompanhamento | null>(null);
+  const [solicitacoesAbertas, setSolicitacoesAbertas] = useState(false);
+  const abrirAcompanhamento = (tipo: ContextoAcompanhamento['tipo'], itemId: string, titulo: string) => {
+    if (pendentes.size || conclusaoPendente) { toast.error('Salve ou cancele as alterações antes de abrir o acompanhamento.'); return; }
+    setAcompanhamento({ projetoId: p.id, tipo, itemId, titulo });
+  };
   const [visao, setVisao] = useState<Visao>(somenteRiscos ? "riscos" : "gantt");
   const { formato } = useFormatoPlano();
   const ordemCampos = formato.ordemCampos;
@@ -274,6 +282,10 @@ export function TabPlanoTrabalho({
   };
   const lateralDoPlano = (meta: Goal, selecionado: SelecaoPlano) => (
     <fieldset disabled={conclusaoPendente} className="contents">
+      {p.organizacao?.id && painel?.tipo !== 'risco' && <button type="button" className="rounded border p-2 text-left text-sm" onClick={() => {
+        const titulo = selecionado.tipo === 'meta' ? meta.name : selecionado.tipo === 'etapa' ? indice.etapas.get(selecionado.id)?.etapa.name : indice.atividades.get(selecionado.id)?.atividade.name;
+        abrirAcompanhamento(selecionado.tipo, selecionado.id, titulo ?? 'Item do plano');
+      }}>Acompanhamento deste item</button>}
       {painel?.tipo !== "risco" && (
         <ReclassificarRegistro
           key={`${selecionado.tipo}:${selecionado.id}`}
@@ -429,6 +441,7 @@ export function TabPlanoTrabalho({
         </span>
 
         <div className="flex items-center gap-2 ml-auto flex-wrap">
+          <button type="button" disabled={edicaoAberta || pendentes.size > 0} className="border rounded-lg px-3 py-1.5 text-xs" onClick={() => setSolicitacoesAbertas(true)}>Solicitações de mudança</button>
           {!readOnly && (
             <>
               <button
@@ -556,6 +569,7 @@ export function TabPlanoTrabalho({
               }
               aoAbrirRisco={(risco) => setPainel({ tipo: "risco", riscoId: risco.id })}
               aoAbrirAnexo={abrirAnexoDaAtividade}
+              aoAbrirAcompanhamento={p.organizacao?.id ? abrirAcompanhamento : undefined}
             />
           )}
 
@@ -719,6 +733,8 @@ export function TabPlanoTrabalho({
             />
           );
         })()}
+      {acompanhamento && p.organizacao?.id && <AcompanhamentoItem organizacaoId={p.organizacao.id} contexto={acompanhamento} aoFechar={() => setAcompanhamento(null)} />}
+      {solicitacoesAbertas && <SolicitacoesMudanca projeto={p} aoFechar={() => setSolicitacoesAbertas(false)} />}
     </div>
   );
 }

@@ -794,7 +794,7 @@ function UsuariosSection() {
         <table className="configuracoes-grade w-full table-fixed">
           <thead>
             <tr style={{ background: 'var(--surface-1)', borderBottom: '1px solid var(--border)' }}>
-              {(colunasUsuarios === 'acesso' ? ['Nome', 'Login', 'Papel', 'Admin total', 'Ações'] : ['Nome', 'E-mail', 'Ações']).map(h => (
+              {(colunasUsuarios === 'acesso' ? ['Nome', 'Login', 'Papel', 'Admin total', 'CESUPA', 'Ações'] : ['Nome', 'E-mail', 'Ações']).map(h => (
                 <th key={h} className="px-4 py-2.5 text-left" style={{ fontSize: '0.71rem', fontWeight: 600, color: 'var(--ink-5)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{h}</th>
               ))}
             </tr>
@@ -802,7 +802,7 @@ function UsuariosSection() {
           <tbody>
             {(rows ?? []).map(r => (
               <tr key={r.login} style={{ borderBottom: '1px solid var(--border)' }}>
-                <td className="px-4 py-2.5" style={{ fontSize: '0.8rem', fontWeight: 500, color: 'var(--ink-1)' }}>{r.displayName}</td>
+                <td className="px-4 py-2.5" style={{ fontSize: '0.8rem', fontWeight: 500, color: 'var(--ink-1)' }}>{r.displayName}{r.tagCesupa && <span className="ml-2 rounded bg-primary/10 px-1.5 py-0.5 text-xs">CESUPA</span>}</td>
                 {colunasUsuarios === 'acesso' && <><td className="px-4 py-2.5" style={{ fontSize: '0.75rem', color: 'var(--ink-4)', fontFamily: 'var(--font-mono)' }}>{r.login}</td>
                 <td className="px-4 py-2.5">
                   <select
@@ -819,7 +819,8 @@ function UsuariosSection() {
                     type="checkbox" checked={r.adminOverride}
                     onChange={e => run(creds => atualizarUsuario({ data: { ...creds, alvoLogin: r.login, adminOverride: e.target.checked } }), 'Atualizado.')}
                   />
-                </td></>}
+                </td>
+                <td className="px-4 py-2.5"><input type="checkbox" aria-label={`Identificar ${r.displayName} como CESUPA`} checked={!!r.tagCesupa} onChange={e => run(creds => atualizarUsuario({ data: { ...creds, alvoLogin: r.login, tagCesupa: e.target.checked } }), 'Identificação atualizada.')} /></td></>}
                 {colunasUsuarios === 'contato' && <td className="px-4 py-2.5" style={{ fontSize: '0.75rem', color: 'var(--ink-4)' }}>{r.email ?? '—'}</td>}
                 <td className="px-4 py-2.5 text-right">
                   {r.login.toLowerCase() !== unlock.login.toLowerCase() && (
@@ -860,19 +861,20 @@ function UsuariosSection() {
 
 function NovoUsuarioModal({ onClose, onCreate }: {
   onClose: () => void;
-  onCreate: (d: { login: string; senha: string; nomeExibicao: string; role: UserRole; adminOverride?: boolean; email?: string }) => Promise<void>;
+  onCreate: (d: { login: string; senha: string; nomeExibicao: string; role: UserRole; adminOverride?: boolean; email?: string; tagCesupa?: boolean }) => Promise<void>;
 }) {
   const [login, setLogin] = useState('');
   const [senha, setSenha] = useState('');
   const [nome, setNome] = useState('');
   const [role, setRole] = useState<UserRole>('estagiario');
   const [email, setEmail] = useState('');
+  const [tagCesupa, setTagCesupa] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const submit = async () => {
     if (!login.trim() || !senha.trim() || !nome.trim()) { toast.error('Preencha login, senha e nome.'); return; }
     setSaving(true);
-    try { await onCreate({ login, senha, nomeExibicao: nome, role, email: email || undefined }); }
+    try { await onCreate({ login, senha, nomeExibicao: nome, role, email: email || undefined, tagCesupa }); }
     finally { setSaving(false); }
   };
 
@@ -887,6 +889,7 @@ function NovoUsuarioModal({ onClose, onCreate }: {
         <Field label="Login"><input className="ci2" value={login} onChange={e => setLogin(e.target.value)} /></Field>
         <Field label="Senha"><input className="ci2" type="password" value={senha} onChange={e => setSenha(e.target.value)} /></Field>
         <Field label="E-mail (opcional, para notificações)"><input className="ci2" type="email" value={email} onChange={e => setEmail(e.target.value)} /></Field>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={tagCesupa} onChange={e => setTagCesupa(e.target.checked)} /> Identificar como CESUPA</label>
         <Field label="Papel">
           <select className="ci2" value={role} onChange={e => setRole(e.target.value as UserRole)}>
             {ROLE_OPTIONS.map(o => <option key={o} value={o}>{ROLE_LABEL[o]}</option>)}

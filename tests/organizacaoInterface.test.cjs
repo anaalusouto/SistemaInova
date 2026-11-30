@@ -18,14 +18,15 @@ function carregarInterface(arquivo, { readOnly = false, org, project, listaState
     useOrganizacoes: { useFichaOrganizacao: () => ({ data: org }), useListaOrganizacoes: () => listaState ?? ({ data: org ? [org] : [] }), useEscritaOrganizacao: () => ({ salvarLinkRelatorio: async () => {} }) },
     store: { useStore: () => ({ gantt, projects: project ? [project] : [], getProject: id => project?.id === id ? project : undefined }) },
     useGestaoTarefas: { useGestaoTarefas: () => ({ tarefas, loading:false }) },
-    AbaRegistrosContato: { AbaRegistrosContato: vazio },
-    AbaEncaminhamentos: { AbaEncaminhamentos: vazio },
+    AbaRegistrosContato: { AbaRegistrosContato: ({org}) => React.createElement('div', {'data-contatos-org':org.id}) },
+    AbaEncaminhamentos: { AbaEncaminhamentos: ({org}) => React.createElement('div', {'data-encaminhamentos-org':org.id}) },
     NotasDaOrganizacao: { NotasDaOrganizacao: vazio },
     DocumentosRegistro: { DocumentosRegistro: ({area,organizacaoId}) => React.createElement('section',{'data-documentos-area':area,'data-documentos-org':organizacaoId},'Documentos anexados') },
     ParecerOrganizacao: { ParecerOrganizacao: ({organizacaoId,relatorioUrl}) => React.createElement('section',{'data-parecer-org':organizacaoId,'data-relatorio':relatorioUrl},'Pareceres da organização') },
     DiagnosticoModule: { DiagnosticoModule: ({comunidadeId,instrumentoInicial}) => React.createElement('section',{'data-diagnostico-org':comunidadeId,'data-instrumento':instrumentoInicial},'Instrumentos de mapeamento') },
     ResumoProjetoTopo: { ResumoProjetoTopo: vazio },
     TabDescricao: { TabDescricao: vazio },
+    UsuariosDoProjeto: { UsuariosDoProjeto: vazio },
     TabPlanoTrabalho: { TabPlanoTrabalho: ({ project }) => React.createElement('section', { 'data-plano-projeto': project.id }, 'Plano do projeto') },
     TabOrcamento: { TabOrcamento: vazio },
     TabFinanceiro: { TabFinanceiro: vazio },
@@ -78,6 +79,15 @@ test('descrição apresenta texto estruturado, ausências explícitas e conteúd
   assert.match(html, /0 pessoas/);
   assert.match(html, /previstos/);
   assert.equal(JSON.stringify(project), antes);
+});
+
+test('histórico reúne os encaminhamentos e contatos da mesma organização', () => {
+  const org = { id: 'org-historico', nome: 'Organização', projetos: [], registros: [], pessoas: [], pendentes: 0 };
+  const { FichaOrganizacao } = carregarInterface('src/app/components/organizacoes/FichaOrganizacao.tsx', { org });
+  const html = renderToStaticMarkup(React.createElement(FichaOrganizacao, { rota: { orgId: org.id, secao: 'encaminhamentos', projetoId: null }, aoNavegar() {} }));
+  assert.match(html, /data-encaminhamentos-org="org-historico"/);
+  assert.match(html, /data-contatos-org="org-historico"/);
+  assert.match(html, /Histórico de contatos/);
 });
 
 test('menu renderiza as três subáreas uma vez e na ordem aprovada', () => {
@@ -154,7 +164,7 @@ test('orçamento exibe a meta real de cada item e diferencia legado sem vínculo
 });
 
 test('AT-017/020: desktop e celular apresentam seções na ordem e organização corretas', () => {
-  const nomes = ['Projeto', 'Mapeamento', 'Encaminhamento', 'Registro de Contato', 'Cadastro'];
+  const nomes = ['Projeto', 'Mapeamento', 'Histórico de Acompanhamento', 'Cadastro'];
   for (const id of ['org-a', 'org-b']) {
     const org = { id, nome: id, categoria: 'Indígena', tipo: 'Associação', projetos: [], registros: [], pessoas: [], pendentes: 0 };
     for (const secao of ['dados', 'projeto', 'mapeamento', 'encaminhamentos', 'registros']) {
@@ -168,7 +178,7 @@ test('AT-017/020: desktop e celular apresentam seções na ordem e organização
         const posicoes = nomes.map(nome => html.indexOf(`>${nome}<`));
         assert.ok(posicoes.every(p => p >= 0));
         assert.deepEqual(posicoes, [...posicoes].sort((a, b) => a - b));
-        const atual = { dados: 'Cadastro', projeto: 'Projeto', mapeamento: 'Mapeamento', parecer: 'Parecer', encaminhamentos: 'Encaminhamento', registros: 'Registro de Contato' }[secao];
+        const atual = { dados: 'Cadastro', projeto: 'Projeto', mapeamento: 'Mapeamento', parecer: 'Parecer', encaminhamentos: 'Histórico de Acompanhamento', registros: 'Histórico de Acompanhamento' }[secao];
         assert.ok(html.includes(id));
         if (html === desktop) assert.match(html, new RegExp(`aria-current="page"[^>]*><span[^>]*><span[^>]*>${atual}<`));
         else {

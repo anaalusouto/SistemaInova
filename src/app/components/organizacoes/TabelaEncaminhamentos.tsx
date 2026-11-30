@@ -23,6 +23,7 @@ export function TabelaEncaminhamentos({
   aoContato,
   aoEditar,
   aoExcluir,
+  omitirPlano = false,
 }: {
   org: OrganizacaoFicha;
   foco: string | null;
@@ -35,12 +36,13 @@ export function TabelaEncaminhamentos({
   aoContato: (id: string) => void;
   aoEditar: (e: Encaminhamento) => void;
   aoExcluir: (e: Encaminhamento) => void;
+  omitirPlano?: boolean;
 }) {
   const { projects, projectsLoading } = useStore();
   const [filtro, setFiltro] = useState<Origem | "Todas">("Todas");
   const [atividadeId, setAtividadeId] = useState<string | null>(null);
   const [riscoId, setRiscoId] = useState<string | null>(null);
-  const plano = encaminhamentosDoPlano(projects, org.id).filter(
+  const plano = (omitirPlano ? [] : encaminhamentosDoPlano(projects, org.id)).filter(
     (l) => mostrarConcluidos || l.atividade.status !== "Concluído",
   );
   const alvo = atividadeId
@@ -97,7 +99,7 @@ export function TabelaEncaminhamentos({
         <table className="encaminhamentos-grade w-full table-fixed text-left text-sm" aria-label="Encaminhamentos">
           <thead>
             <tr className="border-b bg-muted/30">
-              {["Origem", "Vínculo", "Ação", "Prazo", "Status", "Ações"].map((c) => (
+              {["Origem", "Vínculo", "Ação", "Responsável", "Prazo", "Status", "Ações"].map((c) => (
                 <th className="p-3" key={c}>
                   {c}
                 </th>
@@ -141,6 +143,7 @@ export function TabelaEncaminhamentos({
                       {r.acao}
                     </button>
                   </td>
+                  <td className="p-3">{r.responsavel}</td>
                   <td className="p-3">
                     {r.prazo ? formatDateOnly(r.prazo) : "Não informado"}
                   </td>
@@ -165,7 +168,7 @@ export function TabelaEncaminhamentos({
             })}
             {!registros.length && (
               <tr>
-                <td colSpan={6} className="p-8 text-center text-muted-foreground">
+                <td colSpan={7} className="p-8 text-center text-muted-foreground">
                   {projectsLoading
                     ? "Carregando encaminhamentos…"
                     : "Nenhum encaminhamento neste filtro."}

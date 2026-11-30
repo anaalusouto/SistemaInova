@@ -42,6 +42,7 @@ export interface VisaoTabelaProps {
   aoAbrirAtividade: (atividade: Activity, etapa: Deliverable, meta: Goal) => void;
   aoAbrirRisco: (risco: Risk) => void;
   aoAbrirAnexo: (atividade: Activity) => void;
+  aoAbrirAcompanhamento?: (tipo: 'meta' | 'etapa' | 'atividade', id: string, titulo: string) => void;
   editar?: boolean;
   somenteEdicaoGlobal?: boolean;
   colunas?: readonly ColunaPlano[];
@@ -100,6 +101,7 @@ export function VisaoTabela({
   aoAbrirAtividade,
   aoAbrirRisco,
   aoAbrirAnexo,
+  aoAbrirAcompanhamento,
   editar = false,
   somenteEdicaoGlobal = false,
   colunas = COLUNAS_PLANO,
@@ -109,9 +111,9 @@ export function VisaoTabela({
   const store = useStore();
   const [conjunto, setConjunto] = useState<"planejamento" | "execucao" | "detalhes" | "todas">("planejamento");
   const grupos: Record<typeof conjunto, readonly ColunaPlano[]> = {
-    planejamento: ["Atividade", "Responsável", "Início previsto", "Fim previsto", "Status", "Progresso (%)"],
-    execucao: ["Atividade", "Responsável", "Início", "Fim", "Status", "Progresso (%)", "Justificativa de atraso"],
-    detalhes: ["Atividade", "Observações / resultado esperado", "Nível risco", "Vínculo orçamentário", "Anexo"],
+    planejamento: ["Atividade", "Responsável", "Início previsto", "Fim previsto", "Status", "Progresso (%)", "Acompanhamento"],
+    execucao: ["Atividade", "Responsável", "Início", "Fim", "Status", "Progresso (%)", "Justificativa de atraso", "Acompanhamento"],
+    detalhes: ["Atividade", "Observações / resultado esperado", "Nível risco", "Vínculo orçamentário", "Anexo", "Acompanhamento"],
     todas: COLUNAS_PLANO,
   };
   const colunasVisiveis = colunas.filter(c => c !== 'Responsável' && grupos[conjunto].includes(c));
@@ -312,6 +314,8 @@ export function VisaoTabela({
           String(d[nome] ?? "") || ausente
         );
       switch (c) {
+        case "Acompanhamento":
+          return l.tipo !== 'tarefa' && aoAbrirAcompanhamento ? <button type="button" className="underline" onClick={() => aoAbrirAcompanhamento(l.tipo as 'meta' | 'etapa' | 'atividade', l.id, l.dados.nome)} aria-label={`Acompanhamento: ${l.dados.nome}`}>Ver</button> : ausente;
         case "Atividade":
           return (
             <div

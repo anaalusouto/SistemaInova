@@ -9,7 +9,7 @@ const ts = require('typescript');
 function ambiente({ consulta = false, vinculados = [], orgExiste = true, etapa } = {}) {
   const escritas = [];
   const cache = new Map();
-  const db = { from(tabela) {
+  const db = { async rpc(nome, dados) { escritas.push({ acao: 'rpc', nome, dados }); return { data: 'contato-teste', error: null }; }, from(tabela) {
     let inserido;
     let atualizacao;
     let filtroId;
@@ -103,7 +103,22 @@ test('perfil de consulta não cria, atualiza ou disponibiliza relatórios via AP
   await assert.rejects(projetos.criarProjeto({ data: { comunidadeId: 'org-a' } }), /Sem permissão/);
   await assert.rejects(projetos.atualizarProjeto({ data: { id: 101, patch: { name: 'Novo nome' } } }), /Sem permissão/);
   await assert.rejects(orgs.salvarLinkRelatorioOrg({ data: { organizacaoId: 'org-a', area: 'parecer', url: 'https://example.org/doc.pdf' } }), /Sem permissão/);
+  await assert.rejects(orgs.criarContatoComAcoes({ data: {} }), /Sem permissão/);
   assert.deepEqual(a.escritas, []);
+});
+
+test('cadastro combinado valida origem e envia ações em uma única transação', async () => {
+  const a = ambiente();
+  const api = a.carregar('src/app/organizacoes.server');
+  const contato = { organizacaoId:'org-a', data:'2026-11-30', hora:'', participantes:['Equipe'], assunto:'Reunião', resumo:'Registro', meio:'' };
+  const acao = { organizacaoId:'org-a', descricao:'Enviar ata', responsavel:'', dataInicio:null, dataFim:null, status:'A iniciar', origem:null };
+  const envio = { chave:'teste', contato, contexto:null, acoes:[acao] };
+  assert.equal(await api.criarContatoComAcoes({ data: envio }), 'contato-teste');
+  assert.equal(a.escritas.length, 1);
+  assert.equal(a.escritas[0].nome, 'criar_contato_acompanhamento');
+  assert.equal(a.escritas[0].dados.p_acoes[0].descricao, 'Enviar ata');
+  await assert.rejects(api.criarContatoComAcoes({ data:{...envio, acoes:[{...acao, organizacaoId:'org-b'}]} }), /organização/);
+  assert.equal(a.escritas.length, 1);
 });
 
 test('relatório escreve só o campo e organização solicitados e rejeita áreas/URLs inválidas', async () => {

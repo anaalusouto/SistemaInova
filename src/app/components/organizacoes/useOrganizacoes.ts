@@ -2,12 +2,12 @@ import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   listarOrganizacoes, obterOrganizacao,
-  criarRegistroContato, atualizarRegistroContato, excluirRegistroContato,
+  criarRegistroContato, criarContatoComAcoes, atualizarRegistroContato, excluirRegistroContato,
   criarEncaminhamento, atualizarEncaminhamento, excluirEncaminhamento,
   criarNotaOrganizacao, salvarNotaOrganizacao, excluirNotaOrganizacao,
   salvarLinkRelatorioOrg,
 } from '../../organizacoes.server';
-import type { RegistroContatoInput, EncaminhamentoInput } from '../../lib/organizacoes';
+import type { RegistroContatoInput, EncaminhamentoInput, NovoAcompanhamentoInput } from '../../lib/organizacoes';
 import type { AreaRelatorioOrg } from '../../lib/relatoriosOrg';
 
 /**
@@ -43,6 +43,7 @@ export function useEscritaOrganizacao() {
     salvarLinkRelatorio: (organizacaoId: string, area: AreaRelatorioOrg, url: string) =>
       run(() => salvarLinkRelatorioOrg({ data: { organizacaoId, area, url } })),
     criarRegistro: (d: RegistroContatoInput) => run(() => criarRegistroContato({ data: d })),
+    criarContatoComAcoes: (d: NovoAcompanhamentoInput) => run(() => criarContatoComAcoes({ data: d })),
     atualizarRegistro: (registroId: string, dados: RegistroContatoInput) =>
       run(() => atualizarRegistroContato({ data: { registroId, dados } })),
     excluirRegistro: (registroId: string) => run(() => excluirRegistroContato({ data: { registroId } })),
