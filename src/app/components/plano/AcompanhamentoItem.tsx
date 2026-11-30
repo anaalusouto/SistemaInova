@@ -7,7 +7,7 @@ import { ApoioInstitucional } from './ApoioInstitucional';
 
 export type ContextoAcompanhamento = { projetoId: number; tipo: 'meta' | 'etapa' | 'atividade'; itemId: string; titulo: string };
 
-export function AcompanhamentoItem({ organizacaoId, contexto, apoioInicial, aoFechar }: { organizacaoId: string; contexto: ContextoAcompanhamento; apoioInicial?: string; aoFechar: () => void }) {
+export function AcompanhamentoItem({ organizacaoId, contexto, apoioInicial, novoApoio, aoFechar }: { organizacaoId: string; contexto: ContextoAcompanhamento; apoioInicial?: string; novoApoio?: boolean; aoFechar: () => void }) {
   const { data: org, isLoading, error } = useFichaOrganizacao(organizacaoId);
   const [foco, setFoco] = useState<string | null>(null);
   const registros = org?.registros.filter(r => r.acompanhamentoProjetoId === contexto.projetoId && r.acompanhamentoTipo === contexto.tipo && r.acompanhamentoItemId === contexto.itemId) ?? [];
@@ -19,7 +19,7 @@ export function AcompanhamentoItem({ organizacaoId, contexto, apoioInicial, aoFe
       <AbaEncaminhamentos org={{ ...org, registros, encaminhamentos: acoes, pendentes: acoes.filter(a => a.status !== 'Concluído').length }} foco={foco} aoVerRegistro={setFoco} somenteVinculados />
       <h3 className="mt-4 font-semibold">Contatos</h3>
       <AbaRegistrosContato org={{ ...org, registros }} foco={foco} aoVerEncaminhamentos={setFoco} contexto={contexto} />
-      <ApoioInstitucional contexto={contexto} apoioInicial={apoioInicial} />
+      <ApoioInstitucional contexto={contexto} apoioInicial={apoioInicial} iniciarNovo={novoApoio} />
     </>}
   </Painel>;
 }

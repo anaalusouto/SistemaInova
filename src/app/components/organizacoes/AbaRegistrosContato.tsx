@@ -22,6 +22,7 @@ import { useEscritaOrganizacao } from './useOrganizacoes';
 import { useDestaque } from './useDestaque';
 import { BotaoNovo } from '../BotaoNovo';
 import { useStore } from '../../store';
+import { IndicadorStatus } from '../plano/IndicadorStatus';
 
 const hoje = () => new Date().toISOString().slice(0, 10);
 
@@ -156,7 +157,7 @@ export function AbaRegistrosContato({
                   <p className="mb-2 font-semibold">Encaminhamentos gerados: {encs.length}</p>
                   {encs.length === 0 ? <p className="text-muted-foreground">Nenhum encaminhamento gerado neste registro.</p> :
                     <ul className="space-y-1">{encs.map(enc => <li key={enc.id} className="rounded border px-2 py-1 [overflow-wrap:anywhere]">
-                      {enc.descricao} <span className="font-medium text-muted-foreground">· {enc.status}</span>
+                      {enc.descricao} <IndicadorStatus valor={enc.status} />
                     </li>)}</ul>}
                 </div>
                 </div>

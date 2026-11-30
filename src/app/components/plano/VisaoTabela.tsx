@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import "../responsive-tables.css";
-import { ChevronDown, ChevronRight, Paperclip, ShieldAlert } from "lucide-react";
+import { ChevronDown, ChevronRight, Paperclip } from "lucide-react";
+import { IndicadorStatus } from "./IndicadorStatus";
 import { toast } from "sonner";
 import type {
   Goal,
@@ -25,7 +26,8 @@ import {
   estaAtrasada,
   hojeISO,
   prazoDaMeta,
-  riscoDaEtapa,
+  faixaRisco,
+  riscoEmAberto,
   progressoParaStatus,
   validarMeta,
   validarPeriodoDaEtapa,
@@ -91,7 +93,7 @@ const vazio = (nome: string): DadosLinha => ({
 });
 const ausente = <span className="text-muted-foreground">—</span>;
 const data = (v: string | null) =>
-  v ? <span className="text-xs font-mono [overflow-wrap:anywhere]">{formatDateOnly(v)}</span> : ausente;
+  v ? <span className="whitespace-nowrap text-[10px] font-mono md:text-xs">{formatDateOnly(v)}</span> : ausente;
 
 /** Uma única grade para todas as organizações: cada valor ocupa sua coluna. */
 export function VisaoTabela({
@@ -337,7 +339,7 @@ export function VisaoTabela({
           const itens = orcamentoItens.filter(item => item.metaId === l.id && item.valorExecutado !== null);
           if (!itens.length) return ausente;
           const total = itens.reduce((soma, item) => soma + (item.valorExecutado ?? 0), 0);
-          return <span title="Soma dos valores executados dos itens vinculados a esta meta">{total.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</span>;
+          return <IndicadorStatus valor="Parcial"><span title="Soma dos valores executados dos itens vinculados a esta meta">{total.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</span></IndicadorStatus>;
         }
         case "Acompanhamento":
           return l.tipo !== 'tarefa' && aoAbrirAcompanhamento ? <button type="button" className="underline" onClick={() => aoAbrirAcompanhamento(l.tipo as 'meta' | 'etapa' | 'atividade', l.id, l.dados.nome)} aria-label={`Acompanhamento: ${l.dados.nome}`}>Ver</button> : ausente;
@@ -476,12 +478,12 @@ export function VisaoTabela({
                 ))}
               </select>
             ) : (
-              <span>{estaAtrasada(l.atividade!, hojeISO()) ? "Atrasada" : d.status}</span>
+              <IndicadorStatus plano valor={estaAtrasada(l.atividade!, hojeISO()) ? "Atrasada" : d.status} />
             )
           ) : estrutura ? (
-            <span>
+            <IndicadorStatus valor={conclusoes.get(id)?.concluido ? 'Concluído' : 'Em execução'}>
               {conclusoes.get(id)?.concluidas ?? 0}/{conclusoes.get(id)?.total ?? 0} concluídas
-            </span>
+            </IndicadorStatus>
           ) : (
             ausente
           );
@@ -515,31 +517,12 @@ export function VisaoTabela({
           );
         case "Nível risco": {
           if (l.tipo !== "etapa") return ausente;
-          const resumo = riscoDaEtapa(riscos, l.id),
-            risco = riscos
-              .filter((r) => r.stageId === l.id && r.status !== "Encerrado")
-              .sort((a, b) => b.severity - a.severity)[0];
-          return risco && resumo ? (
-            <button
-              type="button"
-              aria-label={`Abrir risco da etapa: ${l.dados.nome}`}
-              onClick={() => aoAbrirRisco(risco)}
-              className="inline-flex items-center gap-1 underline text-xs"
-              style={{
-                color:
-                  resumo.faixa === "Crítico"
-                    ? "var(--danger)"
-                    : resumo.faixa === "Alto"
-                      ? "var(--alert)"
-                      : "var(--ink-3)",
-              }}
-            >
-              <ShieldAlert size={12} />
-              {resumo.faixa} · {resumo.quantidade} em aberto
-            </button>
-          ) : (
-            ausente
-          );
+          const abertos = riscos.filter(r => r.stageId === l.id && riscoEmAberto(r)).sort((a,b)=>b.severity-a.severity);
+          return abertos.length ? <div className="flex flex-wrap gap-1">{abertos.map(r=>{
+            const faixa=faixaRisco(r.severity);
+            const cor=faixa==='Crítico'?'border-[#ef4444] bg-[#fef2f2] text-[#dc2626]':faixa==='Alto'?'border-[#f59e0b] bg-[#fffbeb] text-[#b45309]':'border-[#60a5fa] bg-[#eff6ff] text-[#1d4ed8]';
+            return <button key={r.id} type="button" aria-label={`Abrir risco da etapa: ${l.dados.nome}, pontuação ${r.severity}, ${faixa}`} onClick={()=>aoAbrirRisco(r)} className={`rounded border px-1.5 py-0.5 text-[11px] font-bold ${cor}`}>{r.severity}</button>;
+          })}</div> : ausente;
         }
         case "Anexo":
           return atividade ? (

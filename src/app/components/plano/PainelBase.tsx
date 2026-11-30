@@ -51,12 +51,12 @@ export function Periodo({ inicio, fim }: { inicio: string | null; fim: string | 
 
 /** Botão de ação do cabeçalho do painel (RF-014: é aqui que as ações vivem). */
 export function BotaoAcao({
-  aoClicar, children, perigo,
-}: { aoClicar: () => void; children: ReactNode; perigo?: boolean }) {
+  aoClicar, children, perigo, className = '',
+}: { aoClicar: () => void; children: ReactNode; perigo?: boolean; className?: string }) {
   return (
     <button
       onClick={aoClicar}
-      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[12px] font-medium"
+      className={`inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md border px-2.5 py-2 text-left text-[12px] font-medium leading-snug [overflow-wrap:anywhere] ${className}`}
       style={{
         borderColor: perigo ? 'var(--danger-soft-border)' : 'var(--border)',
         color: perigo ? 'var(--danger)' : 'var(--ink-2)',

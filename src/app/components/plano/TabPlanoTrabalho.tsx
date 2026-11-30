@@ -26,6 +26,8 @@ import {
   ShieldAlert,
   ChevronsDownUp,
   ChevronsUpDown,
+  Handshake,
+  MessagesSquare,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -111,13 +113,13 @@ export function TabPlanoTrabalho({
   const resumoApoios = useQuery({queryKey:['resumo-apoios-projeto',p.id],queryFn:()=>listarResumoApoiosProjeto({data:{projetoId:p.id}}),enabled:!somenteRiscos});
   const { updateActivityStatus, setResponsavel } = useStore();
   const { readOnly } = useAuth();
-  const [acompanhamento, setAcompanhamento] = useState<(ContextoAcompanhamento & { apoioId?: string }) | null>(null);
+  const [acompanhamento, setAcompanhamento] = useState<(ContextoAcompanhamento & { apoioId?: string; novoApoio?: boolean }) | null>(null);
   const [solicitacoesAbertas, setSolicitacoesAbertas] = useState(false);
-  const abrirAcompanhamento = (tipo: ContextoAcompanhamento['tipo'], itemId: string, titulo: string, apoioId?: string) => {
+  const abrirAcompanhamento = (tipo: ContextoAcompanhamento['tipo'], itemId: string, titulo: string, apoioId?: string, novoApoio = false) => {
     if (pendentes.size || conclusaoPendente) { toast.error('Salve ou cancele as alterações antes de abrir o acompanhamento.'); return; }
-    setAcompanhamento({ projetoId: p.id, tipo, itemId, titulo, apoioId });
+    setAcompanhamento({ projetoId: p.id, tipo, itemId, titulo, apoioId, novoApoio });
   };
-  const [visao, setVisao] = useState<Visao>(somenteRiscos ? "riscos" : "gantt");
+  const [visao, setVisao] = useState<Visao>(somenteRiscos ? "riscos" : "tabela");
   const { formato } = useFormatoPlano();
   const ordemCampos = formato.ordemCampos;
   const [edicaoAberta, setEdicaoAberta] = useState(false);
@@ -285,10 +287,15 @@ export function TabPlanoTrabalho({
   };
   const lateralDoPlano = (meta: Goal, selecionado: SelecaoPlano) => (
     <fieldset disabled={conclusaoPendente} className="contents">
-      {p.organizacao?.id && painel?.tipo !== 'risco' && <button type="button" className="rounded border p-2 text-left text-sm" onClick={() => {
+      <div className="mb-3 grid min-w-0 gap-2">
+      {p.organizacao?.id && painel?.tipo !== 'risco' && <button type="button" className="flex w-full min-w-0 items-start gap-2 rounded-md border bg-card px-2.5 py-2 text-left text-xs font-medium leading-snug [overflow-wrap:anywhere] hover:bg-accent" onClick={() => {
         const titulo = selecionado.tipo === 'meta' ? meta.name : selecionado.tipo === 'etapa' ? indice.etapas.get(selecionado.id)?.etapa.name : indice.atividades.get(selecionado.id)?.atividade.name;
         abrirAcompanhamento(selecionado.tipo, selecionado.id, titulo ?? 'Item do plano');
-      }}>Acompanhamento deste item</button>}
+      }}><MessagesSquare size={14} className="shrink-0"/><span>Acompanhamento deste item</span></button>}
+      {p.organizacao?.id && !readOnly && painel?.tipo !== 'risco' && <button type="button" className="flex w-full min-w-0 items-start gap-2 rounded-md border border-[#b9c9f5] bg-[#edf2ff] px-2.5 py-2 text-left text-xs font-semibold leading-snug text-[#2445ba] [overflow-wrap:anywhere] hover:bg-[#dfe8ff] dark:bg-slate-800 dark:text-blue-200" onClick={() => {
+        const titulo = selecionado.tipo === 'meta' ? meta.name : selecionado.tipo === 'etapa' ? indice.etapas.get(selecionado.id)?.etapa.name : indice.atividades.get(selecionado.id)?.atividade.name;
+        abrirAcompanhamento(selecionado.tipo, selecionado.id, titulo ?? 'Item do plano', undefined, true);
+      }}><Handshake size={14} className="shrink-0"/><span>Novo apoio institucional</span></button>}
       {painel?.tipo !== "risco" && (
         <ReclassificarRegistro
           key={`${selecionado.tipo}:${selecionado.id}`}
@@ -301,6 +308,7 @@ export function TabPlanoTrabalho({
           }}
         />
       )}
+      </div>
       <NavegacaoPlano
         meta={meta}
         selecionado={selecionado}
@@ -740,7 +748,7 @@ export function TabPlanoTrabalho({
             />
           );
         })()}
-      {acompanhamento && p.organizacao?.id && <AcompanhamentoItem organizacaoId={p.organizacao.id} contexto={acompanhamento} apoioInicial={acompanhamento.apoioId} aoFechar={() => setAcompanhamento(null)} />}
+      {acompanhamento && p.organizacao?.id && <AcompanhamentoItem organizacaoId={p.organizacao.id} contexto={acompanhamento} apoioInicial={acompanhamento.apoioId} novoApoio={acompanhamento.novoApoio} aoFechar={() => setAcompanhamento(null)} />}
       {solicitacoesAbertas && <SolicitacoesMudanca projeto={p} aoFechar={() => setSolicitacoesAbertas(false)} />}
     </div>
   );

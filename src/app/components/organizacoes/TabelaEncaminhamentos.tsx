@@ -8,6 +8,7 @@ import { formatDateOnly } from "../../lib/dateOnly";
 import type { Encaminhamento, OrganizacaoFicha } from "../../lib/organizacoes";
 import { PainelAtividade } from "../plano/PainelAtividade";
 import { PainelRisco } from "../plano/PainelRisco";
+import { IndicadorStatus } from "../plano/IndicadorStatus";
 import "../responsive-tables.css";
 
 type Origem = "Plano de trabalho" | "Riscos" | "Outros";
@@ -147,7 +148,7 @@ export function TabelaEncaminhamentos({
                   <td className="p-3">
                     {r.prazo ? formatDateOnly(r.prazo) : "Não informado"}
                   </td>
-                  <td className="p-3">{r.status}</td>
+                  <td className="p-3"><IndicadorStatus valor={r.status} /></td>
                   <td className="p-3">
                     {r.enc && !readOnly && (
                       <span className="flex gap-2">

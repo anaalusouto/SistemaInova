@@ -77,7 +77,7 @@ export function ReclassificarRegistro({ tipo, id, aoConverter, aoOcupar }: {
     </Campo>
   );
   return <div className="space-y-3 mb-4">
-    {!readOnly && !aberto && <BotaoAcao aoClicar={() => { setAberto(true); setRevisando(false); }}><ArrowRightLeft size={13} /> Alterar tipo</BotaoAcao>}
+    {!readOnly && !aberto && <BotaoAcao className="w-full" aoClicar={() => { setAberto(true); setRevisando(false); }}><ArrowRightLeft size={13} className="shrink-0" /> Alterar tipo</BotaoAcao>}
     {aberto && !readOnly && <Dialog.Root open onOpenChange={v => { if (!salvando) setAberto(v); }}>
       <Dialog.Portal>
       <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/50" />
@@ -124,7 +124,7 @@ export function ReclassificarRegistro({ tipo, id, aoConverter, aoOcupar }: {
       </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>}
-    <BotaoAcao aoClicar={() => setHistoricoAberto(v => !v)}><History size={13} /> {historicoAberto ? 'Ocultar dados anteriores' : 'Dados anteriores'}</BotaoAcao>
+    <BotaoAcao className="w-full" aoClicar={() => setHistoricoAberto(v => !v)}><History size={13} className="shrink-0" /> {historicoAberto ? 'Ocultar dados anteriores' : 'Dados anteriores'}</BotaoAcao>
     {historicoAberto && <section aria-label="Dados anteriores" className="space-y-3 text-xs">
       {historico.isPending && <p role="status">Carregando histórico…</p>}
       {historico.error && <Erros erros={[erroTexto(historico.error)]} />}
