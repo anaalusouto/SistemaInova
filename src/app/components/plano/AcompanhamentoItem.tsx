@@ -3,6 +3,7 @@ import { useFichaOrganizacao } from '../organizacoes/useOrganizacoes';
 import { AbaRegistrosContato } from '../organizacoes/AbaRegistrosContato';
 import { AbaEncaminhamentos } from '../organizacoes/AbaEncaminhamentos';
 import { Painel } from './PainelBase';
+import { ApoioInstitucional } from './ApoioInstitucional';
 
 export type ContextoAcompanhamento = { projetoId: number; tipo: 'meta' | 'etapa' | 'atividade'; itemId: string; titulo: string };
 
@@ -18,6 +19,7 @@ export function AcompanhamentoItem({ organizacaoId, contexto, aoFechar }: { orga
       <AbaEncaminhamentos org={{ ...org, registros, encaminhamentos: acoes, pendentes: acoes.filter(a => a.status !== 'Concluído').length }} foco={foco} aoVerRegistro={setFoco} somenteVinculados />
       <h3 className="mt-4 font-semibold">Contatos</h3>
       <AbaRegistrosContato org={{ ...org, registros }} foco={foco} aoVerEncaminhamentos={setFoco} contexto={contexto} />
+      <ApoioInstitucional contexto={contexto} />
     </>}
   </Painel>;
 }

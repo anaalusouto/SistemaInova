@@ -4,11 +4,11 @@ import type { ProjectExt } from '../../store';
 import { useAuth } from '../../auth/authStore';
 import { listarDocumentosRegistro, abrirDocumentoRegistro } from '../../documentosRegistro.server';
 import { visualizarDocumento } from '../../lib/visualizacaoDocumento';
-import { criarSolicitacaoMudanca, listarSolicitacoesMudanca, type EscopoSolicitacao } from '../../solicitacoesMudanca.server';
+import { criarSolicitacaoMudanca, decidirSolicitacaoMudanca, listarSolicitacoesMudanca, type EscopoSolicitacao } from '../../solicitacoesMudanca.server';
 import { PopupDetalhe } from '../PopupDetalhe';
 
 export function SolicitacoesMudanca({ projeto, aoFechar }: { projeto: ProjectExt; aoFechar: () => void }) {
-  const { readOnly } = useAuth();
+  const { readOnly, isAdmin } = useAuth();
   const cliente = useQueryClient();
   const key = ['solicitacoes-mudanca', projeto.id];
   const lista = useQuery({ queryKey:key, queryFn:() => listarSolicitacoesMudanca({data:{projetoId:projeto.id}}) });
@@ -23,6 +23,8 @@ export function SolicitacoesMudanca({ projeto, aoFechar }: { projeto: ProjectExt
   const [documentoId, setDocumentoId] = useState('');
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
+  const [decidindo, setDecidindo] = useState<string | null>(null);
+  const [parecer, setParecer] = useState('');
   const rubricas = (projeto.orcamentoItens ?? []).filter(r => r.vigente !== false && r.situacao === 'Ativo');
   const precisaMeta = escopo !== 'rubrica', precisaRubrica = escopo !== 'meta';
   const novo = () => { setId(crypto.randomUUID()); setEscopo('meta'); setMetaId(''); setRubricaId(''); setDescricao(''); setJustificativa(''); setDocumentoId(''); setErro(''); setFormAberto(true); };
@@ -38,6 +40,14 @@ export function SolicitacoesMudanca({ projeto, aoFechar }: { projeto: ProjectExt
     finally { setSalvando(false); }
   };
   const abrirDocumento = async (docId:string) => { try { visualizarDocumento(await abrirDocumentoRegistro({data:{id:docId}})); } catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível abrir o documento.'); } };
+  const decidir = async (solicitacaoId: string, decisao: 'Aprovada' | 'Recusada') => {
+    if (salvando) return;
+    if (!parecer.trim()) { setErro('Informe o parecer antes de decidir.'); return; }
+    setSalvando(true); setErro('');
+    try { await decidirSolicitacaoMudanca({data:{projetoId:projeto.id,id:solicitacaoId,decisao,parecer}}); await cliente.invalidateQueries({queryKey:key}); setDecidindo(null); setParecer(''); }
+    catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível registrar a decisão.'); }
+    finally { setSalvando(false); }
+  };
   return <PopupDetalhe titulo="Solicitações de mudança" descricao={projeto.name} aoFechar={aoFechar} largo bloqueado={salvando}>
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">Os pedidos são registrados para consulta e não modificam o plano ou o orçamento.</p>
@@ -55,7 +65,10 @@ export function SolicitacoesMudanca({ projeto, aoFechar }: { projeto: ProjectExt
       </section>}
       {erro && <p role="alert" className="text-sm text-destructive">{erro}</p>}
       <h3 className="font-semibold">Histórico</h3>
-      {lista.isLoading ? <p>Carregando solicitações…</p> : lista.error ? <p role="alert">Não foi possível carregar as solicitações.</p> : !lista.data?.length ? <p className="text-sm">Nenhuma solicitação registrada.</p> : <ol className="space-y-3">{lista.data.map(s => <li key={s.id} className="space-y-1 rounded border p-3 text-sm"><p className="font-medium">{s.escopo === 'ambas' ? 'Meta e rubrica' : s.escopo === 'meta' ? 'Meta' : 'Rubrica'} · {new Date(s.criadoEm).toLocaleString('pt-BR')}</p>{s.metaNome && <p>Meta: {s.metaNome}</p>}{s.rubricaNome && <p>Rubrica: {s.rubricaNome}</p>}<p className="whitespace-pre-wrap">Descrição: {s.descricao}</p><p className="whitespace-pre-wrap">Justificativa: {s.justificativa}</p><p>Registrado por: {s.autor}</p>{s.documentoId && <button type="button" className="underline" onClick={() => void abrirDocumento(s.documentoId!)}>Abrir documento associado</button>}</li>)}</ol>}
+      {lista.isLoading ? <p>Carregando solicitações…</p> : lista.error ? <p role="alert">Não foi possível carregar as solicitações.</p> : !lista.data?.length ? <p className="text-sm">Nenhuma solicitação registrada.</p> : <ol className="space-y-3">{lista.data.map(s => <li key={s.id} className="space-y-1 rounded border p-3 text-sm"><p className="font-medium">{s.escopo === 'ambas' ? 'Meta e rubrica' : s.escopo === 'meta' ? 'Meta' : 'Rubrica'} · {new Date(s.criadoEm).toLocaleString('pt-BR')}</p>{s.metaNome && <p>Meta: {s.metaNome}</p>}{s.rubricaNome && <p>Rubrica: {s.rubricaNome}</p>}<p className="whitespace-pre-wrap">Descrição: {s.descricao}</p><p className="whitespace-pre-wrap">Justificativa: {s.justificativa}</p><p>Registrado por: {s.autor}</p>{s.documentoId && <button type="button" className="underline" onClick={() => void abrirDocumento(s.documentoId!)}>Abrir documento associado</button>}
+        <p>Situação: {s.decisao ?? 'Aguardando decisão'}</p>{s.decisao && <><p className="whitespace-pre-wrap">Parecer: {s.decisaoParecer}</p><p>Decidido por: {s.decisaoAutor}</p><p>A aprovação não altera automaticamente o plano ou orçamento.</p></>}
+        {isAdmin && !s.decisao && (decidindo === s.id ? <div className="space-y-2"><label className="block">Parecer <textarea className="block w-full rounded border bg-card p-2" value={parecer} onChange={e=>setParecer(e.target.value)} maxLength={20000} /></label><div className="flex gap-2"><button type="button" disabled={salvando} onClick={()=>void decidir(s.id,'Aprovada')} className="rounded border p-2">Aprovar</button><button type="button" disabled={salvando} onClick={()=>void decidir(s.id,'Recusada')} className="rounded border p-2">Recusar</button><button type="button" disabled={salvando} onClick={()=>{setDecidindo(null);setParecer('')}} className="rounded border p-2">Cancelar</button></div></div> : <button type="button" className="underline" onClick={()=>{setErro('');setParecer('');setDecidindo(s.id)}}>Registrar decisão</button>)}
+      </li>)}</ol>}
     </div>
   </PopupDetalhe>;
 }

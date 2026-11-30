@@ -11,7 +11,7 @@ test('solicitações validam vínculos, preservam plano e orçamento e não dupl
       CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY);
       CREATE SCHEMA storage; CREATE TABLE storage.buckets(id text PRIMARY KEY,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
       CREATE SCHEMA realtime; CREATE FUNCTION realtime.send(jsonb,text,text,boolean) RETURNS void LANGUAGE plpgsql AS $$ BEGIN RETURN; END $$;`);
-    for (const f of fs.readdirSync('supabase/migrations').filter(f=>f.endsWith('.sql') && f!==arquivo).sort()) await db.exec(fs.readFileSync(path.join('supabase/migrations',f),'utf8'));
+    for (const f of fs.readdirSync('supabase/migrations').filter(f=>f.endsWith('.sql') && f<arquivo).sort()) await db.exec(fs.readFileSync(path.join('supabase/migrations',f),'utf8'));
     await db.exec(`INSERT INTO comunidades(id,code,nome) VALUES ('${org}','org-solicitacao','Org'),('ffffffff-ffff-4fff-8fff-ffffffffffff','org-solicitacao-b','Org B');
       INSERT INTO projetos(id,code,nome,comunidade_id) OVERRIDING SYSTEM VALUE VALUES (9393,'sol-a','Projeto A','${org}'),(9494,'sol-b','Projeto B','ffffffff-ffff-4fff-8fff-ffffffffffff');
       INSERT INTO metas(id,projeto_id,nome) VALUES ('${meta}',9393,'Meta original'),('${outraMeta}',9494,'Outra meta');
