@@ -126,3 +126,39 @@ test('prazos incluem nomes das etapas apenas no recorte de um projeto', () => {
   assert.equal(varios.data.find(f => f.faixa === 'Até 30 dias').quantidade, 2);
   assert.deepEqual(varios.data.find(f => f.faixa === 'Até 30 dias').etapas, []);
 });
+
+test('distribuição de prazos agrupa projetos e separa organizações inteiramente sem prazo', () => {
+  const a = projeto('a');
+  a.goals[0].deliverables = [
+    { name: 'Vencida', plannedEnd: '2026-10-01', activities: [{ status: 'A iniciar' }] },
+    { name: 'Sem data', plannedEnd: null, activities: [{ status: 'A iniciar' }] },
+    { name: 'Concluída', plannedEnd: '2026-10-01', activities: [{ status: 'Concluído' }] },
+  ];
+  const b = projeto('b');
+  b.goals[0].deliverables = [{ name: 'Sem prazo', plannedEnd: null, activities: [] }];
+  const c = projeto('c');
+  c.organizacao = a.organizacao;
+  c.goals[0].deliverables = [{ name: 'Futura', plannedEnd: '2026-11-20', activities: [] }];
+  const resultado = graficos.prazosPorOrganizacao([a, b, c], new Date(2026, 10, 3));
+  assert.equal(resultado.comPrazo.length, 1);
+  assert.equal(resultado.comPrazo[0].total, 3);
+  assert.equal(resultado.comPrazo[0].Vencidas, 1);
+  assert.equal(resultado.comPrazo[0]['Até 30 dias'], 1);
+  assert.equal(resultado.comPrazo[0]['Sem prazo'], 1);
+  assert.equal(resultado.semPrazo[0].nome, 'Organização b');
+});
+
+test('sinaliza apenas organizações que foram marcadas com lacunas pela equipe', () => {
+  const comLacunas = projeto('lacunas');
+  comLacunas.organizacao.lacunasEtapas = true;
+  comLacunas.risks = [{ severity: 1, category: 'Operacional' }];
+  const naoAvaliada = projeto('pendente');
+  naoAvaliada.risks = [{ severity: 1, category: 'Operacional' }];
+  const semLacunas = projeto('sem');
+  semLacunas.organizacao.lacunasEtapas = false;
+  semLacunas.risks = [{ severity: 1, category: 'Operacional' }];
+  const linhas = graficos.dadosRiscos([comLacunas, naoAvaliada, semLacunas]).porOrganizacao;
+  assert.match(linhas.find(l => l.id === 'org-lacunas').label, /^⚠/);
+  assert.equal(linhas.find(l => l.id === 'org-pendente').lacunas, 'Não avaliado');
+  assert.equal(linhas.find(l => l.id === 'org-sem').lacunas, 'Sem lacunas identificadas');
+});

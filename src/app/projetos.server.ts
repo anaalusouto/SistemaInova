@@ -262,7 +262,7 @@ function mapProjeto(row: any): ProjectExt {
     aportes: (row.aportes ?? []).map(mapAporte),
     // Os registros de contato são da organização (RC-03); o projeto os lê
     // de lá só para o parecer poder apontar para um deles.
-    organizacao: row.comunidades ? { id: row.comunidades.id, nome: nomeCurtoOrg(row.comunidades.nome) } : null,
+    organizacao: row.comunidades ? { id: row.comunidades.id, nome: nomeCurtoOrg(row.comunidades.nome), lacunasEtapas: row.comunidades.lacunas_etapas ?? null } : null,
     commLogs: ordenarRegistros(((row.comunidades?.logs_comunicacao ?? []) as any[]).map(mapRegistro)),
     orcamentoItens: ((row.orcamento_itens ?? []) as any[]).map(mapItemOrcamento),
     orcamentoNotas: ((row.orcamento_notas ?? []) as any[]).map(mapNota)
@@ -279,7 +279,7 @@ const SELECT_PROJETO = `
   projeto_equipe(nome),
   metas(id, nome, ordem, responsavel, inicio_previsto, fim_previsto, etapas(*, atividades(*, tarefas(*), projeto_anexos(*)))),
   plano_riscos(*), mudancas(*), orcamento_itens(*), orcamento_notas(*, projeto_anexos(*)), orcamento_contrapartidas(*),
-  evidencias(*), aportes(*), contatos(*), comunidades(id, nome, logs_comunicacao(*)),
+  evidencias(*), aportes(*), contatos(*), comunidades(id, nome, lacunas_etapas, logs_comunicacao(*)),
   log_alteracoes_meta(*), aprovacoes_pendentes(*),
   pareceres_tecnicos(*)
 `;

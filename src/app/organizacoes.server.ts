@@ -47,6 +47,7 @@ function mapProjeto(p: any): ProjetoDaOrganizacao {
 function mapResumo(row: any, pendentes: number, projetos: ProjetoDaOrganizacao[]): OrganizacaoResumo {
   return {
     id: row.id,
+    lacunasEtapas: row.lacunas_etapas ?? null,
     codigo: row.code,
     nome: nomeCurtoOrg(row.nome),
     nomeCompleto: row.nome,
@@ -201,6 +202,19 @@ export const salvarLinkRelatorioOrg = createServerFn({ method: 'POST' })
       .update({ [coluna]: url }).eq('id', data.organizacaoId).select('id').maybeSingle();
     if (error) throw new Error(error.message);
     if (!org) throw new Error('Organização não encontrada.');
+  });
+
+export const salvarLacunasEtapas = createServerFn({ method: 'POST' })
+  .validator((d: { organizacaoId: string; valor: boolean | null; anterior: boolean | null }) => d)
+  .handler(async ({ data }): Promise<void> => {
+    await exigirEscrita();
+    if (!data.organizacaoId || ![true, false, null].includes(data.valor) || ![true, false, null].includes(data.anterior)) throw new Error('Informação de lacunas inválida.');
+    const db = await getAdmin();
+    let consulta = db.from('comunidades').update({ lacunas_etapas: data.valor }).eq('id', data.organizacaoId);
+    consulta = data.anterior === null ? consulta.is('lacunas_etapas', null) : consulta.eq('lacunas_etapas', data.anterior);
+    const { data: org, error } = await consulta.select('id').maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!org) throw new Error('A informação foi alterada por outra pessoa ou a organização não existe. Recarregue e tente novamente.');
   });
 
 function linhaRegistro(d: RegistroContatoInput) {

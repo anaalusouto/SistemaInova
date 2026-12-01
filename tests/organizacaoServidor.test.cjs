@@ -31,6 +31,7 @@ function ambiente({ consulta = false, vinculados = [], orgExiste = true, etapa }
         return this;
       },
       ilike() { codigos = true; return this; },
+      is() { return this; },
       insert(dados) { inserido = dados; escritas.push({ tabela, dados, acao: 'insert' }); return this; },
       update(dados) { atualizacao = dados; escritas.push({ tabela, dados, acao: 'update' }); return this; },
       single() { return Promise.resolve(resultado()); },
@@ -103,8 +104,18 @@ test('perfil de consulta não cria, atualiza ou disponibiliza relatórios via AP
   await assert.rejects(projetos.criarProjeto({ data: { comunidadeId: 'org-a' } }), /Sem permissão/);
   await assert.rejects(projetos.atualizarProjeto({ data: { id: 101, patch: { name: 'Novo nome' } } }), /Sem permissão/);
   await assert.rejects(orgs.salvarLinkRelatorioOrg({ data: { organizacaoId: 'org-a', area: 'parecer', url: 'https://example.org/doc.pdf' } }), /Sem permissão/);
+  await assert.rejects(orgs.salvarLacunasEtapas({ data: { organizacaoId: 'org-a', valor: true, anterior: null } }), /Sem permissão/);
   await assert.rejects(orgs.criarContatoComAcoes({ data: {} }), /Sem permissão/);
   assert.deepEqual(a.escritas, []);
+});
+
+test('sinalização de lacunas valida o valor e salva somente na organização indicada', async () => {
+  const a = ambiente();
+  const api = a.carregar('src/app/organizacoes.server');
+  await assert.rejects(api.salvarLacunasEtapas({ data: { organizacaoId: 'org-a', valor: 'sim', anterior: null } }), /inválida/);
+  assert.deepEqual(a.escritas, []);
+  await api.salvarLacunasEtapas({ data: { organizacaoId: 'org-a', valor: true, anterior: null } });
+  assert.deepEqual(a.escritas, [{ tabela: 'comunidades', acao: 'update', id: 'org-a', dados: { lacunas_etapas: true } }]);
 });
 
 test('cadastro combinado valida origem e envia ações em uma única transação', async () => {

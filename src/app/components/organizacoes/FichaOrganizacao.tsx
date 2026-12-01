@@ -7,13 +7,15 @@
  * Encaminhamentos e notas, Registros de contato. No celular o menu lateral é
  * gaveta, então a página também mostra a troca de seção logo abaixo do título.
  */
-import { type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { toast } from 'sonner';
+import { useAuth } from '../../auth/authStore';
 import { useCanGoBack, useRouter } from '@tanstack/react-router';
 import {
   ArrowLeft, ExternalLink, Loader2, ChevronDown,
 } from 'lucide-react';
 
-import { useFichaOrganizacao } from './useOrganizacoes';
+import { useFichaOrganizacao, useEscritaOrganizacao } from './useOrganizacoes';
 import { AbaRegistrosContato } from './AbaRegistrosContato';
 import { AbaEncaminhamentos } from './AbaEncaminhamentos';
 import { NotasDaOrganizacao } from './NotasDaOrganizacao';
@@ -193,6 +195,9 @@ function ProjetoDaOrganizacao({
 // ---------------------------------------------------------------------------
 
 export function DadosCadastrais({ org, aoAbrirProjeto }: { org: OrganizacaoFicha; aoAbrirProjeto: (id: number) => void }) {
+  const { readOnly } = useAuth();
+  const escrita = useEscritaOrganizacao();
+  const [salvandoLacunas, setSalvandoLacunas] = useState(false);
   const municipio = org.municipio ? `${org.municipio}${org.uf ? `/${org.uf}` : ''}` : null;
   const vinculo = resolverProjetoOrg(org.projetos);
   const projeto = vinculo.estado === 'unico' ? vinculo.projeto : null;
@@ -220,6 +225,24 @@ export function DadosCadastrais({ org, aoAbrirProjeto }: { org: OrganizacaoFicha
         <button type="button" onClick={() => aoAbrirProjeto(projeto.id)} className="inline-flex items-start gap-1 text-left hover:underline" style={{color:'var(--brand)',fontWeight:500}}>
           <span>{projeto.codigo} — {projeto.nome}</span><ExternalLink size={11} className="shrink-0 mt-1" aria-hidden />
         </button> : vinculo.estado === 'conflito' ? `Conflito de vínculos. IDs dos projetos: ${vinculo.ids.join(', ')}. Solicite correção.` : 'Sem projeto vinculado'}</Item>
+    </Secao>
+    <Secao titulo="Qualidade do detalhamento das etapas">
+      <Item rotulo="Lacunas no detalhamento">
+        <div className="space-y-2">
+          <select aria-label="Lacunas no detalhamento das etapas" disabled={readOnly || salvandoLacunas} value={org.lacunasEtapas == null ? 'nao-avaliado' : org.lacunasEtapas ? 'sim' : 'nao'}
+            className="w-full min-h-10 rounded-lg border bg-card px-2 text-sm"
+            onChange={async e => {
+              const valor = e.target.value === 'nao-avaliado' ? null : e.target.value === 'sim';
+              setSalvandoLacunas(true);
+              try { await escrita.salvarLacunasEtapas(org.id, valor, org.lacunasEtapas ?? null); toast.success('Sinalização atualizada.'); }
+              catch (erro) { toast.error(erro instanceof Error ? erro.message : 'Não foi possível salvar.'); }
+              finally { setSalvandoLacunas(false); }
+            }}>
+            <option value="nao-avaliado">Não avaliado</option><option value="sim">Há lacunas</option><option value="nao">Sem lacunas identificadas</option>
+          </select>
+          <p className="text-xs text-muted-foreground">Registro manual da equipe. Quando houver lacunas, o gráfico de riscos identificará a organização.</p>
+        </div>
+      </Item>
     </Secao>
   </div>;
 }

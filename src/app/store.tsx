@@ -100,7 +100,7 @@ export type ProjectExt = Project & {
   /** Caderno de entradas e saídas de recursos adicionais (aportes). */
   aportes?: Aporte[];
   /** Organização executora, quando o projeto está vinculado a uma (RC-03). */
-  organizacao?: { id: string; nome: string } | null;
+  organizacao?: { id: string; nome: string; lacunasEtapas?: boolean | null } | null;
   /** Registros de contato da organização do projeto. Somente leitura aqui:
    *  pertencem à organização, e é lá que são criados e editados (RC-03). */
   commLogs?: RegistroContato[];

@@ -50,6 +50,7 @@ export function ouNaoInformado(v: string | number | null | undefined): string {
 
 export interface OrganizacaoResumo {
   id: string;
+  lacunasEtapas?: boolean | null;
   codigo: string;
   nome: string;
   /** Nome cadastrado, preservado para busca pela razão social. */

@@ -5,7 +5,7 @@ import {
   criarRegistroContato, criarContatoComAcoes, atualizarRegistroContato, excluirRegistroContato,
   criarEncaminhamento, atualizarEncaminhamento, excluirEncaminhamento,
   criarNotaOrganizacao, salvarNotaOrganizacao, excluirNotaOrganizacao,
-  salvarLinkRelatorioOrg,
+  salvarLinkRelatorioOrg, salvarLacunasEtapas,
 } from '../../organizacoes.server';
 import type { RegistroContatoInput, EncaminhamentoInput, NovoAcompanhamentoInput } from '../../lib/organizacoes';
 import type { AreaRelatorioOrg } from '../../lib/relatoriosOrg';
@@ -40,6 +40,8 @@ export function useEscritaOrganizacao() {
   }, [revalidar]);
 
   return {
+    salvarLacunasEtapas: (organizacaoId: string, valor: boolean | null, anterior: boolean | null) =>
+      run(() => salvarLacunasEtapas({ data: { organizacaoId, valor, anterior } })),
     salvarLinkRelatorio: (organizacaoId: string, area: AreaRelatorioOrg, url: string) =>
       run(() => salvarLinkRelatorioOrg({ data: { organizacaoId, area, url } })),
     criarRegistro: (d: RegistroContatoInput) => run(() => criarRegistroContato({ data: d })),
