@@ -10,6 +10,7 @@ import { useCaderno } from "./CadernoItens";
 import { calcularIeoCaderno, DIMENSOES_IEO_CADERNO } from "../../diagnostic/ieoCaderno";
 import { AGROMEL_ID_REAVALIACAO_IEO, ieoAguardandoReavaliacao } from "../../diagnostic/validadeIeoCaderno";
 import { calcularNotaConsolidada } from '../../diagnostic/notaConsolidada';
+import { analiseExibida } from '../../diagnostic/resumoReferencias';
 import { FUNCOES_MATRIZ, leituraMatriz } from '../../diagnostic/catalog/matrizPrototipo';
 import {
   camposDaPrioridade,
@@ -320,11 +321,7 @@ export function ResumoDiagnostico({
     ? estrategicas.map((r) => ({ ...r, referencia: false }))
     : referenciasPrioridades;
   const emRevisao = ieoPendente || resultado.geral === null || pendencias.length > 0;
-  const textoCaderno = (codigo: string) =>
-    registros.find((r) => r.contexto === "" && r.codigo === codigo)?.resposta.valor;
-  const capacidades = parecer.data?.capacidades || textoCaderno("E02");
-  const fragilidades = parecer.data?.fragilidades || textoCaderno("D01");
-  const sintese = parecer.data?.sintese;
+  const { sintese, capacidades, fragilidades } = analiseExibida(org.id, parecer.data, registros);
   const cartoesPrioridade = diagnosticoAgromel && estrategicas.length === 0
     ? PRIORIDADES_AGROMEL.map(p => ({ codigo: p.codigo, titulo: p.titulo, resumo: p.resultado, campos: { resultado: p.resultado, obstaculo: p.obstaculo, apoio: p.apoio, publico: p.publico, dimensoes: p.dimensoes }, valor: '', relato: '', respondentes: '', etiqueta: 'Referência histórica' }))
     : prioridadesExibidas.map(r => {
@@ -363,23 +360,17 @@ export function ResumoDiagnostico({
       <section className="resumo-secao-conclusao-geral" aria-label="Conclusão geral do mapeamento">
         <p className="diagnostico-sobretitulo">Resumo do diagnóstico</p>
         <h4>Conclusão geral</h4>
-        <p className="resumo-sintese">{trechoExecutivo(sintese) || (diagnosticoAgromel
-          ? 'A AGROMEL possui experiências produtivas e oportunidades de diversificação, mas seu fortalecimento depende, sobretudo, da consolidação da gestão coletiva, do engajamento dos cooperados e da capacidade de sustentar economicamente suas operações atuais e futuras.'
-          : 'Não registrado no parecer técnico.')}</p>
+        <p className="resumo-sintese">{trechoExecutivo(sintese) || 'Não registrado no parecer técnico.'}</p>
       </section>
       <section className="resumo-secao-destaques" aria-label="Destaque principal e principal fragilidade transversal">
         <div className="resumo-duas-colunas">
           <article className="resumo-cartao resumo-potencial">
             <h5><Sprout size={20} aria-hidden="true" /> Destaque Principal</h5>
-            <p>{capacidades?.trim() || (diagnosticoAgromel
-              ? 'Experiência com o mel e existência de uma base produtiva de beneficiamento já operante. A cooperativa tem um trabalho histórico e recorrente de articulação institucional, que disponibiliza uma rede de parceiros para atuar em necessidades coletivas.'
-              : 'Não registrado no parecer técnico.')}</p>
+            <p>{capacidades || 'Não registrado no parecer técnico.'}</p>
           </article>
           <article className="resumo-cartao resumo-fragilidade">
             <h5><AlertTriangle size={20} aria-hidden="true" /> Principal fragilidade transversal</h5>
-            <p>{fragilidades?.trim() || (diagnosticoAgromel
-              ? 'Dificuldade de converter iniciativas e esforços individuais em processos coletivos regulares, com responsabilidades, acompanhamento e participação.'
-              : 'Não registrado no parecer técnico.')}</p>
+            <p>{fragilidades || 'Não registrado no parecer técnico.'}</p>
           </article>
         </div>
       </section>

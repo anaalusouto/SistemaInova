@@ -69,3 +69,11 @@ test('relatório inclui somente o catálogo de 21 funções sem alterar IEO ou C
   assert.equal(depois.matriz.length,1);assert.equal(depois.matriz[0].experiencia,'Inicial');assert.equal(depois.matriz[0].externo,'Parceiro');assert.equal(depois.matriz[0].leitura,'Lacuna relevante');
   assert.deepEqual(depois.ieo,antes.ieo);assert.deepEqual(depois.produtos,antes.produtos);assert.equal(JSON.stringify(d),snapshot);
 });
+
+test('gravação aceita experiência ausente no caderno impresso sem inventar valor',async()=>{
+  const a=ambiente();const {experiencia: _experiencia,...semExperiencia}=input;
+  const row=await a.load('src/app/diagnosticos.server.ts').salvarMatrizPrototipo({data:semExperiencia});
+  assert.equal(a.eventos[0].args.p_experiencia,null);
+  assert.equal(JSON.parse(JSON.stringify(a.eventos[0].args)).p_experiencia,null);
+  assert.equal(row.experiencia,null);
+});

@@ -314,9 +314,12 @@ export const listarRespostasMatriz = createServerFn({ method: 'GET' })
 export const salvarMatrizPrototipo = createServerFn({method:'POST'})
   .validator((d: MatrizPrototipoInput)=>d)
   .handler(async({data:entrada}):Promise<MatrizResposta>=>{
-    await exigirEscritaDiagnostico(); validarMatrizPrototipo(entrada);
+    await exigirEscritaDiagnostico();
+    // O caderno impresso pode não trazer experiência; ausente significa não informada.
+    const normalizada = entrada ? { ...entrada, experiencia: entrada.experiencia ?? null } : entrada;
+    validarMatrizPrototipo(normalizada);
     // O enunciado pertence ao catálogo, mesmo em requisições diretas ou importações.
-    const data={...entrada,nomeFuncao:FUNCOES_MATRIZ.find(f=>f.id===entrada.funcaoId)!.nome};
+    const data={...normalizada,nomeFuncao:FUNCOES_MATRIZ.find(f=>f.id===normalizada.funcaoId)!.nome};
     const db=await getAdmin();
     if(data.importacao){
       const {data: registro,error:falha}=await db.from('diagnostico_matriz_importacoes').select('*').eq('id',data.importacao.id).eq('diagnostico_id',data.diagnosticoId).eq('estado','pendente').maybeSingle();

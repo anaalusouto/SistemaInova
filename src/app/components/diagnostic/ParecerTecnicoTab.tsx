@@ -6,6 +6,7 @@ import { PARECER_GRUPOS, type ParecerCampo } from '../../diagnostic/catalog/pare
 import { CHECKLIST_DOCUMENTAL } from '../../diagnostic/catalog/checklistDocumental';
 import { FUNCOES_MATRIZ } from '../../diagnostic/catalog/matrizPrototipo';
 import { calcularIeoCaderno } from '../../diagnostic/ieoCaderno';
+import { analiseExibida, valorAnaliseParaSalvar } from '../../diagnostic/resumoReferencias';
 import { useCaderno } from './CadernoItens';
 import {
   getParecer, salvarParecer, listarChecklist, salvarChecklistItem, uploadAnexoChecklist, getAnexo,
@@ -49,24 +50,25 @@ export function ParecerTecnicoTab({ diagnosticoId, organizacaoId, readOnly }: Pa
   const [evidencias, setEvidencias] = useState<EvidenciaVinculada[]>([]);
   const [lendoArquivo, setLendoArquivo] = useState(false);
   const hydrated = useRef(false);
+  const analiseBase = analiseExibida(organizacaoId, parecer, caderno.data ?? []);
 
   useEffect(() => {
-    if (!parecer || hydrated.current) return;
+    if (!parecer || caderno.isLoading || caderno.error || hydrated.current) return;
     hydrated.current = true;
     setRespostas(parecer.respostasComplementares);
-    setAnalise({
-      sintese: parecer.sintese ?? '', capacidades: parecer.capacidades ?? '', fragilidades: parecer.fragilidades ?? '',
-      pontosPrioritarios: parecer.pontosPrioritarios ?? '', consideracoesTecnicas: parecer.consideracoesTecnicas ?? '',
-    });
+    setAnalise(analiseExibida(organizacaoId, parecer, caderno.data ?? []));
     setEvidencias(parecer.evidenciasVinculadas);
-  }, [parecer]);
+  }, [parecer, caderno.data, caderno.isLoading, caderno.error, organizacaoId]);
 
   const salvarMutation = useMutation({
     mutationFn: () => salvarParecer({
       data: {
-        diagnosticoId, respostasComplementares: respostas, sintese: analise.sintese || null,
-        capacidades: analise.capacidades || null, fragilidades: analise.fragilidades || null,
-        pontosPrioritarios: analise.pontosPrioritarios || null, consideracoesTecnicas: analise.consideracoesTecnicas || null,
+        diagnosticoId, respostasComplementares: respostas,
+        sintese: valorAnaliseParaSalvar(analise.sintese, analiseBase.sintese, parecer?.sintese),
+        capacidades: valorAnaliseParaSalvar(analise.capacidades, analiseBase.capacidades, parecer?.capacidades),
+        fragilidades: valorAnaliseParaSalvar(analise.fragilidades, analiseBase.fragilidades, parecer?.fragilidades),
+        pontosPrioritarios: valorAnaliseParaSalvar(analise.pontosPrioritarios, analiseBase.pontosPrioritarios, parecer?.pontosPrioritarios),
+        consideracoesTecnicas: valorAnaliseParaSalvar(analise.consideracoesTecnicas, analiseBase.consideracoesTecnicas, parecer?.consideracoesTecnicas),
         evidenciasVinculadas: evidencias,
       },
     }),
@@ -117,10 +119,7 @@ export function ParecerTecnicoTab({ diagnosticoId, organizacaoId, readOnly }: Pa
   };
 
   const estadoAtual = JSON.stringify([respostas, analise, evidencias]);
-  const estadoSalvo = JSON.stringify([parecer?.respostasComplementares ?? {}, {
-    sintese: parecer?.sintese ?? '', capacidades: parecer?.capacidades ?? '', fragilidades: parecer?.fragilidades ?? '',
-    pontosPrioritarios: parecer?.pontosPrioritarios ?? '', consideracoesTecnicas: parecer?.consideracoesTecnicas ?? '',
-  }, parecer?.evidenciasVinculadas ?? []]);
+  const estadoSalvo = JSON.stringify([parecer?.respostasComplementares ?? {}, analiseBase, parecer?.evidenciasVinculadas ?? []]);
   const haAlteracoes = hydrated.current && estadoAtual !== estadoSalvo;
   usePendenciaModulo(!readOnly && (haAlteracoes || salvarMutation.isPending || upload.isPending || lendoArquivo));
 
@@ -256,7 +255,7 @@ export function ParecerTecnicoTab({ diagnosticoId, organizacaoId, readOnly }: Pa
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => {
             setRespostas(parecer?.respostasComplementares ?? {});
-            setAnalise({ sintese: parecer?.sintese ?? '', capacidades: parecer?.capacidades ?? '', fragilidades: parecer?.fragilidades ?? '', pontosPrioritarios: parecer?.pontosPrioritarios ?? '', consideracoesTecnicas: parecer?.consideracoesTecnicas ?? '' });
+            setAnalise(analiseBase);
             setEvidencias(parecer?.evidenciasVinculadas ?? []);
           }} disabled={!haAlteracoes || salvarMutation.isPending} className="flex items-center gap-2 px-5 py-2 rounded-lg text-[13px] font-medium border disabled:opacity-60">Cancelar alterações</button>
           <button

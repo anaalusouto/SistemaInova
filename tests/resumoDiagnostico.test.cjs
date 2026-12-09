@@ -32,6 +32,22 @@ function carregar(arquivo, mocks = {}, cache = new Map()) {
   return m.exports;
 }
 const helpers = carregar("src/app/diagnostic/resumoDiagnostico.ts");
+test('editor usa os mesmos textos históricos mostrados no Resumo e preserva dados não editados', () => {
+  const { analiseExibida, valorAnaliseParaSalvar, REFERENCIA_AGROMEL } = carregar('src/app/diagnostic/resumoReferencias.ts');
+  const { AGROMEL_ID_REAVALIACAO_IEO } = carregar('src/app/diagnostic/validadeIeoCaderno.ts');
+  const original = analiseExibida(AGROMEL_ID_REAVALIACAO_IEO, {}, []);
+  assert.equal(original.sintese, REFERENCIA_AGROMEL.sintese);
+  assert.match(original.consideracoesTecnicas, /O diagnóstico da AGROMEL revela/);
+  const componente = fs.readFileSync('src/app/components/diagnostic/ResumoDiagnostico.tsx', 'utf8');
+  const texto = componente.split('<div ref={conclusaoOriginal}')[1].split('</div> : <details')[0];
+  const paragrafos = [...texto.matchAll(/<p>(.*?)<\/p>/g)].map(m => m[1].replace(/<[^>]+>/g, ''));
+  assert.equal(original.consideracoesTecnicas, paragrafos.join('\n\n'));
+  assert.equal(valorAnaliseParaSalvar(original.sintese, original.sintese, null), null);
+  assert.equal(valorAnaliseParaSalvar('Texto revisado', original.sintese, null), 'Texto revisado');
+  const registros = [{ codigo: 'E02', contexto: '', resposta: { valor: 'Destaque do caderno' } }];
+  assert.equal(analiseExibida('outra', {}, registros).capacidades, 'Destaque do caderno');
+  assert.equal(analiseExibida('outra', { capacidades: 'Parecer atual' }, registros).capacidades, 'Parecer atual');
+});
 test("IEO distribui as 25 questões nas cinco dimensões oficiais", () => {
   const { DIMENSOES_IEO_CADERNO, calcularIeoCaderno } = carregar("src/app/diagnostic/ieoCaderno.ts");
   assert.deepEqual(DIMENSOES_IEO_CADERNO.map(d => d.codigos), [

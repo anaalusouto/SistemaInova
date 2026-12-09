@@ -3,8 +3,9 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
 export default defineConfig({root:path.resolve('tests/caderno-ui'),resolve:{alias:{'@':path.resolve('src')}},server:{host:'127.0.0.1',port:8096,strictPort:true,fs:{allow:[path.resolve('.')]}},plugins:[{
- name:'caderno-isolado',enforce:'pre',resolveId(source){if(source.endsWith('/caderno.server'))return '\0caderno-api';if(source.endsWith('/diagnosticos.server'))return '\0diagnosticos-api';},
+ name:'caderno-isolado',enforce:'pre',resolveId(source){if(source.endsWith('/caderno.server'))return '\0caderno-api';if(source.endsWith('/diagnosticos.server'))return '\0diagnosticos-api';if(source.endsWith('/auth/authStore'))return '\0auth-teste';},
  load(id){
+  if(id==='\0auth-teste')return `export const useAuth=()=>({user:{login:'teste'}});`;
   if(id==='\0caderno-api')return `
   import {validarRespostaCaderno} from '/@fs/${path.resolve('src/app/diagnostic/cadernoCria.ts').replaceAll('\\','/')}';
   const diag='00000000-0000-0000-0000-000000000001',mel='00000000-0000-0000-0000-000000000011',polpa='00000000-0000-0000-0000-000000000012';
@@ -22,6 +23,11 @@ export default defineConfig({root:path.resolve('tests/caderno-ui'),resolve:{alia
    export const listarProdutos=async()=>structuredClone(produtos);
    export const criarProduto=async({data})=>{const p={...base,...data,id:crypto.randomUUID(),respostas:{},atualizadoEm:new Date().toISOString()};produtos=[...produtos,p];return p;};
    export const listarRespostasIeo=async()=>[];
+   let parecer={respostasComplementares:{},sintese:null,capacidades:null,fragilidades:null,pontosPrioritarios:null,consideracoesTecnicas:null,evidenciasVinculadas:[]};
+   export const getParecer=async()=>structuredClone(parecer);
+   export const salvarParecer=async({data})=>{parecer={...parecer,...data};return structuredClone(parecer)};
+   export const listarChecklist=async()=>[];
+   export const salvarChecklistItem=async()=>null,uploadAnexoChecklist=async()=>null,getAnexo=async()=>null;
    let matriz=[{funcaoId:'F01',nomeFuncao:'Representação e articulação institucional',atuacao:['Viabiliza e executa'],experiencia:'Recorrente',criticidade:'4',interesse:'4',observacoes:'Apoios recorrentes, com dependência de parceiros.',externo:'Parceiro sintético'}];
    export const listarRespostasMatriz=async()=>structuredClone(matriz);
    export const salvarMatrizPrototipo=async({data})=>{if(new URLSearchParams(location.search).has('consulta'))throw Error('Somente leitura');if(new URLSearchParams(location.search).has('falha'))throw Error('Falha sintética de salvamento');const resposta={...data,atuacao:data.atuacao?[data.atuacao]:[],atualizadoEm:new Date().toISOString()};matriz=[...matriz.filter(r=>r.funcaoId!==data.funcaoId),resposta];return structuredClone(resposta);};
