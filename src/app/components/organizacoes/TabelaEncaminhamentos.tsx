@@ -108,7 +108,9 @@ export function TabelaEncaminhamentos({
             </tr>
           </thead>
           <tbody>
-            {registros.map((r) => {
+            {registros.map((r, indice) => {
+              const inicioGrupo = indice === 0 || registros[indice - 1].origem !== r.origem;
+              const tamanhoGrupo = inicioGrupo ? registros.filter(item => item.origem === r.origem).length : 0;
               return (
                 <tr
                   key={r.id}
@@ -122,9 +124,7 @@ export function TabelaEncaminhamentos({
                         : undefined,
                   }}
                 >
-                    <th scope="row" className="p-3 font-medium">
-                      {r.origem}
-                    </th>
+                    {inicioGrupo && <th scope="rowgroup" rowSpan={tamanhoGrupo} className="p-3 font-medium border-r bg-muted/20">{r.origem}</th>}
                     <td className="p-3">
                       {r.enc?.origem?.tipo === "contato" ? (
                         <button

@@ -27,19 +27,13 @@ export function PortfolioView({ onOpenProject }: { onOpenProject?: (id: number) 
   const { user } = useAuth();
   const [source, setSource] = useState<DataSource>('real');
   const [aba, setAba] = useState<'projetos' | 'mapeamento'>('projetos');
-  const projects = source === 'demo' ? portfolioDemo : realProjects;
+  const projects = realProjects;
   const [filters, setFilters] = useState<PortfolioFilterValues>(emptyPortfolioFilters);
   const [organizacaoAtiva, setOrganizacaoAtiva] = useState<string | null>(null);
 
   const exercicios = useMemo(() => getExercicios(projects), [projects]);
   const orgOptions = useMemo(() => getOrgOptions(projects), [projects]);
   const classificacaoOptions = useMemo(() => getClassificacaoOptions(projects), [projects]);
-
-  const changeSource = (next: DataSource) => {
-    setSource(next);
-    setFilters(emptyPortfolioFilters());
-    setOrganizacaoAtiva(null);
-  };
 
   const clearFilters = () => {
     setFilters(emptyPortfolioFilters());
@@ -64,22 +58,8 @@ export function PortfolioView({ onOpenProject }: { onOpenProject?: (id: number) 
             Visão consolidada do portfólio{selectedExercicio ? ` · Exercício ${selectedExercicio.label}` : ''}
           </p>
         </div>
-        <div className="flex rounded-lg border p-1 gap-1" style={{ borderColor: 'var(--border)' }} role="group" aria-label="Fonte dos gráficos">
-          {([{ id: 'demo', label: 'Demonstrativo' }, { id: 'real', label: 'Dados reais' }] as const).map(option => (
-            <button key={option.id} type="button" aria-pressed={source === option.id} onClick={() => changeSource(option.id)}
-              className="rounded-md px-3 py-1.5 text-xs font-medium"
-              style={{ background: source === option.id ? 'var(--brand-soft)' : 'transparent', color: source === option.id ? 'var(--brand)' : 'var(--ink-4)' }}>
-              {option.label}
-            </button>
-          ))}
-        </div>
-      </div>
 
-      {source === 'demo' && (
-        <p className="rounded-lg px-3 py-2 text-xs" style={{ background: 'var(--brand-soft)', color: 'var(--brand-text)' }}>
-          Dados fictícios para visualizar os gráficos · prazos relativos à data atual · um projeto por organização.
-        </p>
-      )}
+      </div>
 
       <NavegacaoModulo abas={[{id:'projetos',label:'Projetos'},{id:'mapeamento',label:'Mapeamento'}]} atual={aba} aoMudar={setAba} rotulo="Visão Geral" />
 
@@ -95,7 +75,7 @@ export function PortfolioView({ onOpenProject }: { onOpenProject?: (id: number) 
       <div className="flex flex-wrap items-center gap-3 text-sm"><label htmlFor="destaque-organizacao">Destacar organização</label><select id="destaque-organizacao" className="rounded-md border bg-card px-2 py-1" value={organizacaoAtiva ?? ''} onChange={e=>setOrganizacaoAtiva(e.target.value || null)}><option value="">Todas as organizações</option>{[...new Map(filteredProjects.flatMap(p=>p.organizacao?.id?[[p.organizacao.id,p.organizacao.nome] as const]:[])).entries()].sort((a,b)=>a[1].localeCompare(b[1],'pt-BR')).map(([id,nome])=><option key={id} value={id}>{nome}</option>)}</select>{organizacaoAtiva && <button type="button" className="underline" onClick={()=>setOrganizacaoAtiva(null)}>Limpar destaque</button>}</div>
       {organizacaoAtiva && <p role="status" className="text-xs text-muted-foreground">Organização selecionada: os gráficos agregados e os indicadores mostram seu recorte; as barras e os pontos comparam e destacam a seleção.</p>}
 
-      {source === 'real' && projectsLoading ? (
+      {projectsLoading ? (
         <p className="py-10 text-center text-sm" style={{ color: 'var(--ink-4)' }}>Carregando dados reais…</p>
       ) : <>
       {filteredProjects.length === 0 && <p className="py-6 text-center text-sm" style={{ color: 'var(--ink-4)' }}>Nenhum projeto encontrado para os filtros selecionados.</p>}
@@ -108,16 +88,16 @@ export function PortfolioView({ onOpenProject }: { onOpenProject?: (id: number) 
       </div>
 
       <div className="space-y-5">
-        <GraficosAcompanhamento projects={filteredProjects} demonstrativo={source === 'demo'} organizacaoAtiva={organizacaoAtiva} onSelecionarOrganizacao={selecionarOrganizacao}/>
+        <GraficosAcompanhamento projects={filteredProjects} demonstrativo={false} organizacaoAtiva={organizacaoAtiva} onSelecionarOrganizacao={selecionarOrganizacao}/>
       </div>
 
       <VisualizacoesPersonalizadas key={user?.login ?? 'sessao'} projects={selecionados} login={user?.login} onSelecionarOrganizacao={selecionarOrganizacao}
-        onOpenProject={source === 'real' ? onOpenProject : undefined}/>
+        onOpenProject={onOpenProject}/>
       </>}
       {aba === 'mapeamento' && <div className="space-y-6">
-        <PrioridadesCruzadas projects={selecionados} demonstrativo={source === 'demo'} onOpenProject={source === 'real' ? onOpenProject : undefined} />
-        <details className="rounded-xl border bg-card p-4"><summary className="cursor-pointer font-semibold">Outros gráficos do mapeamento</summary><div className="mt-4"><GraficosDiagnosticoPortfolio projects={selecionados} demonstrativo={source === 'demo'} /></div></details>
-        <details className="rounded-xl border bg-card p-4"><summary className="cursor-pointer font-semibold">Informações cruzadas com projetos</summary><div className="mt-4"><GraficosMapeamento projects={filteredProjects} demonstrativo={source === 'demo'} organizacaoAtiva={organizacaoAtiva} onSelecionarOrganizacao={selecionarOrganizacao}/></div></details>
+        <PrioridadesCruzadas projects={selecionados} demonstrativo={false} onOpenProject={onOpenProject} />
+        <details className="rounded-xl border bg-card p-4"><summary className="cursor-pointer font-semibold">Outros gráficos do mapeamento</summary><div className="mt-4"><GraficosDiagnosticoPortfolio projects={selecionados} demonstrativo={false} /></div></details>
+        <details className="rounded-xl border bg-card p-4"><summary className="cursor-pointer font-semibold">Informações cruzadas com projetos</summary><div className="mt-4"><GraficosMapeamento projects={filteredProjects} demonstrativo={false} organizacaoAtiva={organizacaoAtiva} onSelecionarOrganizacao={selecionarOrganizacao}/></div></details>
       </div>}
 
       </>}

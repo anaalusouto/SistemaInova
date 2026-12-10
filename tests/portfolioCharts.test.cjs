@@ -37,6 +37,24 @@ function projeto(id, { approved = 100, executed = 50, steps = { concluidas: 1, t
   };
 }
 
+test('controle de atividades classifica vencidas, hoje, concluídas e sem prazo sem duplicar', () => {
+  const p = projeto('controle');
+  p.goals[0].deliverables[0].activities = [
+    { status: 'Concluído', plannedEnd: null },
+    { status: 'Concluído', plannedEnd: '2026-10-01' },
+    { status: 'Em andamento', plannedEnd: '2026-11-02', actualEnd: null },
+    { status: 'A iniciar', plannedEnd: '2026-11-03' },
+    { status: 'Em andamento', plannedEnd: '2026-11-04' },
+    { status: 'A iniciar', plannedEnd: null },
+    { status: 'A iniciar', plannedEnd: 'inválida' },
+    { status: 'Em andamento', plannedEnd: '2026-11-01', actualEnd: '2026-11-02' },
+  ];
+  const resultado = graficos.dadosControleAtividades([p], new Date(2026, 10, 3));
+  assert.deepEqual(resultado.totais.map(x => [x.faixa, x.quantidade]), [['Vencido', 1], ['No prazo', 2], ['Concluído', 2], ['Sem prazo', 2]]);
+  assert.equal(resultado.inconsistentes, 1);
+  assert.equal(resultado.linhas[0].total, 7);
+});
+
 test('avanço inclui todas as organizações com ao menos uma medida, sem zeros fictícios ou limite de oito', () => {
   const projetos = Array.from({ length: 10 }, (_, i) => projeto(i + 1));
   projetos.push(

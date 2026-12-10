@@ -100,8 +100,9 @@ test('dashboard abre com dados reais e mostra a conclusão atual sem recorte de 
     '../auth/authStore': { useAuth: () => ({ readOnly: true }) },
   });
   let html = renderToStaticMarkup(React.createElement(PortfolioView));
-  assert.match(html, /aria-pressed="true"[^>]*>Dados reais/);
-  assert.doesNotMatch(html, /Dados simulados|PERÍODO/);
+  assert.doesNotMatch(html, /Dados simulados|Demonstrativo|Fonte dos gráficos|PERÍODO/);
+  assert.ok(html.indexOf('Controle de Atividades') < html.indexOf('Riscos em aberto por organização'));
+  assert.ok(html.indexOf('Riscos em aberto por organização') < html.indexOf('Orçamento por organização'));
   assert.match(html, /Comunidade Real/);
   assert.match(html, /Minhas visualizações/); assert.match(html, /Personalizar visualizações/);
   assert.doesNotMatch(html, /Acompanhamento dos projetos/);

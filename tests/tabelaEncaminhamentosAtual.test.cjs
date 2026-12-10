@@ -17,3 +17,12 @@ test('encaminhamentos apresentam vínculo, responsável e prazo juntos',()=>{
   assert.match(table,/>Vínculo</);assert.match(table,/>Prazo</);assert.match(table,/>Responsável</);assert.match(table,/Nome oculto/);
   assert.doesNotMatch(html,/>Colunas </);
 });
+
+test('agrupa as linhas por origem preservando cada ação',()=>{
+  const mocks={'../../store':{useStore:()=>({projects:[],projectsLoading:false})},'../../auth/authStore':{},'../plano/PainelAtividade':{PainelAtividade:()=>null},'../plano/PainelRisco':{PainelRisco:()=>null}};
+  const {TabelaEncaminhamentos}=carregar('src/app/components/organizacoes/TabelaEncaminhamentos.tsx',mocks);
+  const linhas=[{id:'1',descricao:'Ação 1',classificacaoOrigem:'Riscos',status:'A iniciar'},{id:'2',descricao:'Ação 2',classificacaoOrigem:'Riscos',status:'A iniciar'},{id:'3',descricao:'Ação 3',classificacaoOrigem:'Outros',status:'A iniciar'}];
+  const html=renderToStaticMarkup(React.createElement(TabelaEncaminhamentos,{org:{id:'o1'},foco:null,linhas,mostrarConcluidos:true,readOnly:true,pessoas:[],textoOrigem:()=>null,aoConsultar(){},aoContato(){},aoEditar(){},aoExcluir(){}}));
+  assert.match(html, /scope="rowgroup" rowspan="2"[^>]*>Riscos<\/th>/i);
+  for (const l of linhas) assert.match(html,new RegExp(l.descricao));
+});
