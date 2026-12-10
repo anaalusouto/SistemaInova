@@ -110,23 +110,26 @@ export function dadosControleAtividades(projects: ProjectExt[], referencia: Date
   const hoje = Date.UTC(referencia.getFullYear(), referencia.getMonth(), referencia.getDate());
   const grupos = new Map<string, { id: string; nome: string; total: number } & Record<(typeof faixas)[number], number>>();
   let inconsistentes = 0;
+  const datasAntigas: { id: string; organizacao: string; atividade: string; data: string; fimRealizado: string | null }[] = [];
   for (const projeto of projects) {
     const id = projeto.organizacao?.id ?? `projeto:${projeto.id}`;
     const grupo = grupos.get(id) ?? { id, nome: orgNome(projeto), total: 0, Vencido: 0, 'No prazo': 0, 'Concluído': 0, 'Sem prazo': 0 };
     for (const atividade of (projeto.goals ?? []).flatMap(m => m.deliverables.flatMap(e => e.activities))) {
+      const dataAntiga = atividade.conclusionDate?.trim();
+      if (atividade.status !== 'Concluído' && dataAntiga) datasAntigas.push({ id: `${projeto.id}:${atividade.id}`, organizacao: grupo.nome, atividade: atividade.name, data: dataAntiga, fimRealizado: atividade.actualEnd ?? null });
       const fim = dataFimUtc(atividade.plannedEnd ?? undefined);
       let categoria: (typeof faixas)[number] | null;
       if (atividade.status === 'Concluído') categoria = 'Concluído';
       else if (fim === null) categoria = 'Sem prazo';
       else if (fim >= hoje) categoria = 'No prazo';
-      else if (!atividade.actualEnd && !atividade.conclusionDate) categoria = 'Vencido';
+      else if (!atividade.actualEnd) categoria = 'Vencido';
       else { categoria = null; inconsistentes++; }
       if (categoria) { grupo[categoria]++; grupo.total++; }
     }
     grupos.set(id, grupo);
   }
   const linhas = [...grupos.values()].filter(g => g.total > 0).sort((a,b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-  return { linhas, inconsistentes, totais: faixas.map(faixa => ({ faixa, quantidade: linhas.reduce((n,g)=>n+g[faixa],0) })) };
+  return { linhas, inconsistentes, datasAntigas, totais: faixas.map(faixa => ({ faixa, quantidade: linhas.reduce((n,g)=>n+g[faixa],0) })) };
 }
 
 export function dadosMensais(projects: ProjectExt[], demonstrativo: boolean) {
@@ -262,7 +265,8 @@ export function GraficosAcompanhamento({ projects, demonstrativo = false, organi
 
     <article className="rounded-xl border bg-card p-4 sm:p-5 min-w-0 space-y-3" aria-label="Controle de Atividades">
       <div><h3 className="font-semibold">Controle de Atividades</h3><p className="text-xs text-muted-foreground">Atividades concluídas têm prioridade; prazos de hoje estão no prazo. Datas ausentes ou inválidas aparecem em Sem prazo.</p></div>
-      {controle.inconsistentes > 0 && <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs">{controle.inconsistentes} atividade(s) com data de conclusão e status não concluído precisam de revisão e não foram classificadas como vencidas.</p>}
+      {controle.inconsistentes > 0 && <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs">{controle.inconsistentes} atividade(s) com prazo vencido, término realizado e status não concluído precisam de revisão e não foram classificadas como vencidas.</p>}
+      {controle.datasAntigas.length > 0 && <details className="rounded-lg border p-3 text-xs"><summary className="cursor-pointer font-semibold">Datas antigas de conclusão para conferência ({controle.datasAntigas.length})</summary><p className="my-2 text-muted-foreground">Essas datas históricas não determinam a classificação do gráfico. Confira cada registro antes de alterar os dados.</p><ul className="space-y-2">{controle.datasAntigas.map(item => <li key={item.id} className="border-t pt-2"><strong>{item.organizacao} · {item.atividade}</strong><span className="block">Data antiga: {item.data} · Término realizado atual: {item.fimRealizado ? item.fimRealizado.split('-').reverse().join('/') : 'Não informado'}</span></li>)}</ul></details>}
       {controle.linhas.length ? <><div className="h-[230px] min-w-0"><ResponsiveContainer width="100%" height="100%" minWidth={0}><PieChart><Pie data={controle.totais.filter(d=>d.quantidade>0)} dataKey="quantidade" nameKey="faixa" innerRadius={55} outerRadius={85}>{controle.totais.filter(d=>d.quantidade>0).map(d=><Cell key={d.faixa} fill={{'Vencido':'#b44747','No prazo':'#538566','Concluído':'#426b9b','Sem prazo':'#8995a3'}[d.faixa]}/>)}</Pie><Tooltip/><Legend wrapperStyle={{fontSize:10}}/></PieChart></ResponsiveContainer></div><h4 className="text-sm font-semibold">Distribuição por organização</h4><div className="min-w-0 w-full" style={{height:Math.max(260,controle.linhas.length*36+80)}}><ResponsiveContainer width="100%" height="100%" minWidth={0}><BarChart data={controle.linhas} layout="vertical" margin={{top:8,right:12,bottom:8,left:0}}><CartesianGrid strokeDasharray="3 3" stroke="var(--border)"/><XAxis type="number" allowDecimals={false}/><YAxis type="category" dataKey="nome" width={120} tick={{fontSize:9}}/><Tooltip/><Legend wrapperStyle={{fontSize:10}}/>{(['Vencido','No prazo','Concluído','Sem prazo'] as const).map((faixa,i)=><Bar key={faixa} dataKey={faixa} stackId="atividades" fill={['#b44747','#538566','#426b9b','#8995a3'][i]}/>)}</BarChart></ResponsiveContainer></div></> : <p role="status" className="py-8 text-center text-sm text-muted-foreground">Não há atividades classificáveis neste recorte.</p>}
     </article>
     </div>
