@@ -50,9 +50,9 @@ test('controle de atividades classifica vencidas, hoje, concluídas e sem prazo 
     { status: 'Em andamento', plannedEnd: '2026-11-01', actualEnd: '2026-11-02' },
   ];
   const resultado = graficos.dadosControleAtividades([p], new Date(2026, 10, 3));
-  assert.deepEqual(resultado.totais.map(x => [x.faixa, x.quantidade]), [['Vencido', 1], ['No prazo', 2], ['Concluído', 2], ['Sem prazo', 2]]);
-  assert.equal(resultado.inconsistentes, 1);
-  assert.equal(resultado.linhas[0].total, 7);
+  assert.deepEqual(resultado.totais.map(x => [x.faixa, x.quantidade]), [['Vencido', 2], ['No prazo', 2], ['Concluído', 2], ['Sem prazo', 2]]);
+  assert.equal(resultado.conflitos.length, 1);
+  assert.equal(resultado.linhas[0].total, 8);
 });
 
 test('datas antigas são exibidas separadamente e não impedem classificação por prazo', () => {
@@ -64,11 +64,28 @@ test('datas antigas são exibidas separadamente e não impedem classificação p
     { id: 'd', name: 'Hoje', status: 'A iniciar', plannedEnd: '2026-11-03', conclusionDate: '03/11/2026' },
   ];
   const resultado = graficos.dadosControleAtividades([p], new Date(2026, 10, 3));
-  assert.deepEqual(resultado.totais.map(x => [x.faixa, x.quantidade]), [['Vencido', 1], ['No prazo', 1], ['Concluído', 1], ['Sem prazo', 0]]);
-  assert.equal(resultado.inconsistentes, 1);
+  assert.deepEqual(resultado.totais.map(x => [x.faixa, x.quantidade]), [['Vencido', 2], ['No prazo', 1], ['Concluído', 1], ['Sem prazo', 0]]);
+  assert.equal(resultado.conflitos.length, 1);
   assert.deepEqual(resultado.datasAntigas.map(x => [x.atividade, x.data, x.fimRealizado]), [
     ['Data antiga', '13/12/2026', null], ['Data atual e antiga', '01/10/2026', '2026-10-01'], ['Hoje', '03/11/2026', null],
   ]);
+});
+
+test('alerta todos os conflitos sem retirar atividades da categoria pelo prazo', () => {
+  const p = projeto('conflitos');
+  p.goals[0].deliverables[0].activities = [
+    { id: '1', name: 'Vencida', status: 'Em andamento', plannedEnd: '2026-11-01', actualEnd: '2026-10-01' },
+    { id: '2', name: 'Hoje', status: 'A iniciar', plannedEnd: '2026-11-03', actualEnd: '2026-11-02' },
+    { id: '3', name: 'Sem prazo', status: 'A iniciar', plannedEnd: null, actualEnd: '2026-12-01' },
+    { id: '4', name: 'Concluída', status: 'Concluído', plannedEnd: '2026-11-01', actualEnd: '2026-10-01' },
+    { id: '5', name: 'Apenas legado', status: 'A iniciar', plannedEnd: '2026-11-01', conclusionDate: '01/10/2026' },
+  ];
+  const r = graficos.dadosControleAtividades([p], new Date(2026, 10, 3));
+  assert.deepEqual(r.totais.map(x => [x.faixa, x.quantidade]), [['Vencido', 2], ['No prazo', 1], ['Concluído', 1], ['Sem prazo', 1]]);
+  assert.equal(r.linhas[0].total, 5);
+  assert.deepEqual(r.conflitos.map(x => x.atividade), ['Vencida', 'Hoje', 'Sem prazo']);
+  assert.equal(r.conflitos[2].fimPrevisto, null);
+  assert.equal(r.datasAntigas.length, 1);
 });
 
 test('avanço inclui todas as organizações com ao menos uma medida, sem zeros fictícios ou limite de oito', () => {
