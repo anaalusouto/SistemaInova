@@ -79,6 +79,7 @@ export function mapRegistro(r: any): RegistroContato {
     data: r.data,
     hora: r.hora ?? null,
     participantes: (r.participantes ?? []) as string[],
+    executor: r.executor ?? null, suporte: r.suporte ?? null,
     assunto: r.assunto ?? null,
     resumo: r.resumo ?? '',
     meio: r.meio ?? null,
@@ -240,6 +241,8 @@ export const salvarLacunasEtapas = createServerFn({ method: 'POST' })
 function linhaRegistro(d: RegistroContatoInput) {
   return {
     comunidade_id: d.organizacaoId,
+    ...(d.executor !== undefined ? { executor: d.executor || null } : {}),
+    ...(d.suporte !== undefined ? { suporte: d.suporte || null } : {}),
     data: d.data,
     hora: vazioParaNulo(d.hora),
     participantes: d.participantes.map(p => p.trim()).filter(Boolean),

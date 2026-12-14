@@ -13,7 +13,7 @@ import { useAuth, usePeople } from '../../auth/authStore';
 import { useAudit } from '../../audit/auditStore';
 import { formatDateOnly } from '../../lib/dateOnly';
 import {
-  MEIOS_CONTATO, NAO_INFORMADO, validarRegistro,
+  MEIOS_CONTATO, NAO_INFORMADO, INSTITUICOES_ACOMPANHAMENTO, validarRegistro,
   type OrganizacaoFicha, type RegistroContato, type RegistroContatoInput, type EncaminhamentoInput,
 } from '../../lib/organizacoes';
 import { CampoAnexo, abrirAnexo } from '../plano/CampoAnexo';
@@ -44,7 +44,7 @@ export function AbaRegistrosContato({
   const { projects } = useStore();
   const { log: audit } = useAudit();
   const escrita = useEscritaOrganizacao();
-  const criarForm = (): Form => ({ organizacaoId: org.id, data: hoje(), hora: new Date().toTimeString().slice(0, 5), participantes: user?.displayName ? [user.displayName] : [], assunto: '', resumo: '', meio: 'Ligação' });
+  const criarForm = (): Form => ({ organizacaoId: org.id, data: hoje(), hora: new Date().toTimeString().slice(0, 5), participantes: user?.displayName ? [user.displayName] : [], assunto: '', resumo: '', meio: 'Ligação', executor: '', suporte: '' });
   const [form, setForm] = useState<Form | null>(() => iniciarNovo && !readOnly ? criarForm() : null);
   const [acoes, setAcoes] = useState<EncaminhamentoInput[]>([]);
   const [chave, setChave] = useState(() => crypto.randomUUID());
@@ -63,7 +63,7 @@ export function AbaRegistrosContato({
 
   const editar = (r: RegistroContato) => setForm({
     id: r.id, organizacaoId: org.id, data: r.data, hora: r.hora ?? '',
-    participantes: r.participantes, assunto: r.assunto ?? '', resumo: r.resumo, meio: r.meio ?? '',
+    participantes: r.participantes, assunto: r.assunto ?? '', resumo: r.resumo, meio: r.meio ?? '', executor: r.executor ?? '', suporte: r.suporte ?? '',
   });
 
   const origemDe = (registroId: string) =>
@@ -146,6 +146,10 @@ export function AbaRegistrosContato({
 
                 <div className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
                 <dl className="mt-2 grid grid-cols-1 sm:grid-cols-[110px_1fr] gap-x-3 gap-y-1.5" style={{ fontSize: '0.8rem' }}>
+                  <dt style={{ color: 'var(--ink-5)', fontWeight: 600, fontSize: '0.72rem' }}>Executor</dt>
+                  <dd>{r.executor || NAO_INFORMADO}</dd>
+                  <dt style={{ color: 'var(--ink-5)', fontWeight: 600, fontSize: '0.72rem' }}>Suporte</dt>
+                  <dd>{r.suporte || NAO_INFORMADO}</dd>
                   <dt style={{ color: 'var(--ink-5)', fontWeight: 600, fontSize: '0.72rem' }}>Participantes</dt>
                   <dd style={{ color: r.participantes.length ? 'var(--ink-2)' : 'var(--ink-5)', fontStyle: r.participantes.length ? undefined : 'italic' }}>
                     {r.participantes.length ? r.participantes.join(', ') : NAO_INFORMADO}
@@ -319,6 +323,15 @@ function FormularioRegistro({
               )}
             </select>
           </Campo>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {(['executor', 'suporte'] as const).map(campo => <Campo key={campo} rotulo={campo === 'executor' ? 'Executor' : 'Suporte'}>
+            <select aria-label={campo === 'executor' ? 'Executor' : 'Suporte'} className="w-full rounded-lg border bg-card px-2.5 py-1.5 text-sm" value={form[campo] ?? ''} onChange={e => alterar(campo, e.target.value as Form[typeof campo])}>
+              <option value="">Não informado</option>
+              {INSTITUICOES_ACOMPANHAMENTO.map(instituicao => <option key={instituicao} value={instituicao}>{instituicao}</option>)}
+            </select>
+          </Campo>)}
         </div>
 
         <Campo rotulo="Participantes" obrigatorio dica="Da equipe e da organização. Enter ou vírgula adiciona.">

@@ -132,11 +132,16 @@ export interface AnexoRegistro {
 }
 
 /** Registro de contato (RC-03). */
+export const INSTITUICOES_ACOMPANHAMENTO = ['FAS', 'CESUPA', 'FUNBIO', 'SEMAS'] as const;
+export type InstituicaoAcompanhamento = typeof INSTITUICOES_ACOMPANHAMENTO[number];
+
 export interface RegistroContato {
   id: string;
   data: string;               // AAAA-MM-DD
   hora: string | null;        // HH:MM
   participantes: string[];
+  executor?: InstituicaoAcompanhamento | null;
+  suporte?: InstituicaoAcompanhamento | null;
   /** Null só em registro anterior ao RC-03, que não tinha assunto. */
   assunto: string | null;
   resumo: string;
@@ -256,6 +261,8 @@ export function ordenarEncaminhamentos(lista: Encaminhamento[]): Encaminhamento[
 // ---------------------------------------------------------------------------
 
 export interface RegistroContatoInput {
+  executor?: InstituicaoAcompanhamento | '';
+  suporte?: InstituicaoAcompanhamento | '';
   organizacaoId: string;
   data: string;
   hora: string;
@@ -274,6 +281,8 @@ export interface NovoAcompanhamentoInput {
 
 export function validarRegistro(d: RegistroContatoInput): string[] {
   const erros: string[] = [];
+  if (d.executor && !(INSTITUICOES_ACOMPANHAMENTO as readonly string[]).includes(d.executor)) erros.push('Executor inválido.');
+  if (d.suporte && !(INSTITUICOES_ACOMPANHAMENTO as readonly string[]).includes(d.suporte)) erros.push('Suporte inválido.');
   if (!d.data) erros.push('Informe a data.');
   if (!d.participantes.some(p => p.trim())) erros.push('Informe ao menos um participante.');
   if (!d.assunto.trim()) erros.push('Informe o assunto.');
