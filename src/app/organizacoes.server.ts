@@ -101,6 +101,7 @@ export function mapRegistro(r: any): RegistroContato {
 function mapEncaminhamento(e: any): Encaminhamento {
   return {
     id: e.id,
+    executor: e.executor ?? null, suporte: e.suporte ?? null,
     descricao: e.descricao,
     responsavel: e.responsavel ?? null,
     responsavelUsuarioId: e.responsavel_usuario_id ?? null,
@@ -371,6 +372,8 @@ async function linhaEncaminhamento(
   return {
     ...(d.responsavelUsuarioId !== undefined ? { responsavel_usuario_id: d.responsavelUsuarioId || null } : {}),
     comunidade_id: d.organizacaoId,
+    ...(d.executor !== undefined ? { executor: d.executor || null } : {}),
+    ...(d.suporte !== undefined ? { suporte: d.suporte || null } : {}),
     descricao: d.descricao.trim(),
     responsavel,
     data_inicio: d.dataInicio || null,

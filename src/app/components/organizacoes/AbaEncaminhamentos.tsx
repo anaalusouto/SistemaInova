@@ -15,7 +15,7 @@ import { useAuth, usePeople } from '../../auth/authStore';
 import { useAudit } from '../../audit/auditStore';
 import { formatDateOnly } from '../../lib/dateOnly';
 import {
-  STATUS_ENCAMINHAMENTO, rotuloRegistro, validarEncaminhamento,
+  STATUS_ENCAMINHAMENTO, INSTITUICOES_ACOMPANHAMENTO, rotuloRegistro, validarEncaminhamento,
   type OrganizacaoFicha, type Encaminhamento, type EncaminhamentoInput,
 } from '../../lib/organizacoes';
 import { Campo, Texto, AreaTexto, Data, Selecao, Erros, Acoes, ConfirmarExclusao } from '../plano/camposFormulario';
@@ -63,7 +63,7 @@ export function AbaEncaminhamentos({
   });
 
   const editar = (e: Encaminhamento) => setForm({
-    id: e.id, organizacaoId: org.id, descricao: e.descricao, responsavel: e.responsavel ?? '', responsavelUsuarioId: e.responsavelUsuarioId,
+    id: e.id, executor: e.executor ?? '', suporte: e.suporte ?? '', organizacaoId: org.id, descricao: e.descricao, responsavel: e.responsavel ?? '', responsavelUsuarioId: e.responsavelUsuarioId,
     dataInicio: e.dataInicio, dataFim: e.dataFim, status: e.status, origem: e.origem, classificacaoOrigem: e.classificacaoOrigem ?? (e.origem?.tipo === 'risco' ? 'Riscos' : 'Outros'),
   });
 
@@ -114,6 +114,8 @@ export function AbaEncaminhamentos({
         acoes={!readOnly ? <BotaoAcao aoClicar={() => { setConsulta(null); editar(visto); }}><Pencil size={12} /> Editar encaminhamento</BotaoAcao> : undefined}>
         <Linha rotulo="Descrição">{visto.descricao}</Linha>
         <Linha rotulo="Responsável">{pessoas.find(p => p.id === visto.responsavelUsuarioId)?.name ?? visto.responsavel ?? 'Não informado'}</Linha>
+        <Linha rotulo="Executor">{visto.executor || 'Não informado'}</Linha>
+        <Linha rotulo="Suporte">{visto.suporte || 'Não informado'}</Linha>
         <Linha rotulo="Status">{visto.status}</Linha>
         <Linha rotulo="Período">{formatDateOnly(visto.dataInicio)} — {formatDateOnly(visto.dataFim)}</Linha>
         <Linha rotulo="Origem">{visto.classificacaoOrigem ?? (visto.origem?.tipo === 'risco' ? 'Riscos' : 'Outros')}</Linha>
@@ -239,6 +241,12 @@ export function FormularioEncaminhamento({
               {pessoas.filter(p => p.id).map(p => <option key={p.id} value={p.id}>{p.name} ({p.login})</option>)}
             </select>
           </Campo>
+          {(['executor', 'suporte'] as const).map(campo => <Campo key={campo} rotulo={campo === 'executor' ? 'Executor' : 'Suporte'}>
+            <select aria-label={campo === 'executor' ? 'Executor' : 'Suporte'} className="w-full border rounded-lg px-2.5 py-1.5" style={baseInput} value={form[campo] ?? ''} onChange={e => alterar(campo, e.target.value as Form[typeof campo])}>
+              <option value="">Não informado</option>
+              {INSTITUICOES_ACOMPANHAMENTO.map(instituicao => <option key={instituicao} value={instituicao}>{instituicao}</option>)}
+            </select>
+          </Campo>)}
           <Campo rotulo="Status" obrigatorio>
             <Selecao valor={form.status} opcoes={STATUS_ENCAMINHAMENTO} aoMudar={v => alterar('status', v)} />
           </Campo>

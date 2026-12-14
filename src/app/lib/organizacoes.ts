@@ -165,6 +165,8 @@ export type ClassificacaoOrigemEncaminhamento = 'Plano de trabalho' | 'Riscos' |
 
 /** Encaminhamento (RC-04). */
 export interface Encaminhamento {
+  executor?: InstituicaoAcompanhamento | null;
+  suporte?: InstituicaoAcompanhamento | null;
   id: string;
   descricao: string;
   responsavel: string | null;
@@ -292,6 +294,8 @@ export function validarRegistro(d: RegistroContatoInput): string[] {
 }
 
 export interface EncaminhamentoInput {
+  executor?: InstituicaoAcompanhamento | '';
+  suporte?: InstituicaoAcompanhamento | '';
   organizacaoId: string;
   descricao: string;
   responsavel: string;
@@ -305,6 +309,8 @@ export interface EncaminhamentoInput {
 
 export function validarEncaminhamento(d: EncaminhamentoInput): string[] {
   const erros: string[] = [];
+  if (d.executor && !(INSTITUICOES_ACOMPANHAMENTO as readonly string[]).includes(d.executor)) erros.push('Executor inválido.');
+  if (d.suporte && !(INSTITUICOES_ACOMPANHAMENTO as readonly string[]).includes(d.suporte)) erros.push('Suporte inválido.');
   if (d.classificacaoOrigem && !['Plano de trabalho', 'Riscos', 'Outros'].includes(d.classificacaoOrigem)) erros.push('Classificação de origem inválida.');
   if (!d.descricao.trim()) erros.push('Informe a descrição.');
   if (d.origem?.tipo === 'risco' && !d.responsavel.trim() && !d.responsavelUsuarioId) erros.push('Informe o responsável pelo encaminhamento do risco.');

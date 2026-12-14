@@ -209,3 +209,16 @@ test('AT-049: criar e editar atividade exigem justificativa somente para datas p
     }
   }
 });
+
+
+test('encaminhamento grava identificações e rejeita instituições inválidas', async () => {
+  const a = ambiente();
+  const api = a.carregar('src/app/organizacoes.server');
+  const dados = { organizacaoId: 'org-a', descricao: 'Ação', responsavel: '', dataInicio: null, dataFim: null, status: 'A iniciar', origem: null, executor: 'FAS', suporte: 'SEMAS' };
+  await api.criarEncaminhamento({ data: dados });
+  const insercao = a.escritas.find(e => e.tabela === 'encaminhamentos' && e.acao === 'insert');
+  assert.equal(insercao.dados.executor, 'FAS');
+  assert.equal(insercao.dados.suporte, 'SEMAS');
+  await assert.rejects(api.criarEncaminhamento({ data: { ...dados, executor: 'Outra' } }), /Executor inválido/);
+  await assert.rejects(api.criarEncaminhamento({ data: { ...dados, suporte: 'Outra' } }), /Suporte inválido/);
+});

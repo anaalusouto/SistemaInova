@@ -29,6 +29,17 @@ try {
     try { await db.exec(await readFile(path.join('supabase/migrations',arquivo),'utf8')); }
     catch(e) { throw new Error(`Falha na migração ${arquivo}: ${e.message}`,{cause:e}); }
   }
+  const candidato = await readFile('supabase/migrations/20261214130107_identificacao_encaminhamentos.sql','utf8');
+  await db.exec(candidato);
+  await db.exec("UPDATE public.encaminhamentos SET executor='FAS', suporte='CESUPA' WHERE descricao='Registro anterior'");
+  await db.exec(candidato);
+  await db.exec('ALTER TABLE public.encaminhamentos DROP CONSTRAINT encaminhamentos_suporte_check');
+  await db.exec(candidato);
+  assert.deepEqual((await db.query("SELECT executor,suporte FROM public.encaminhamentos WHERE descricao='Registro anterior'")).rows[0], {executor:'FAS',suporte:'CESUPA'});
+  await assert.rejects(db.exec("UPDATE public.encaminhamentos SET executor='Invalido' WHERE descricao='Registro anterior'"));
+  await db.exec("SELECT public.criar_contato_acompanhamento('99999999-9999-4999-8999-999999999999','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',NULL,NULL,NULL,'{\"data\":\"2026-12-14\",\"participantes\":[\"Teste\"],\"assunto\":\"Teste\",\"resumo\":\"Resumo\"}'::jsonb,'[{\"descricao\":\"Acao teste\",\"status\":\"A iniciar\",\"executor\":\"FUNBIO\",\"suporte\":\"SEMAS\"}]'::jsonb,'Teste')");
+  assert.deepEqual((await db.query("SELECT executor,suporte FROM public.encaminhamentos WHERE descricao='Acao teste'")).rows[0], {executor:'FUNBIO',suporte:'SEMAS'});
+  await db.exec("DELETE FROM public.encaminhamentos WHERE descricao='Acao teste'");
   const legado = (await db.query("SELECT descricao,origem_texto,classificacao_origem FROM public.encaminhamentos WHERE descricao='Registro anterior'")).rows[0];
   assert.deepEqual(legado, {descricao:'Registro anterior',origem_texto:'Vínculo anterior',classificacao_origem:null});
   await db.exec("UPDATE public.encaminhamentos SET classificacao_origem='Plano de trabalho' WHERE descricao='Registro anterior'");
