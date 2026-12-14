@@ -28,6 +28,8 @@ export interface Atribuicao {
 }
 
 async function getAdmin() {
+  const usuario = await (await import('./sessao.server')).exigirSessao();
+  if (usuario.escopo?.tipo === 'comunidade') throw new Error('Área disponível somente para a equipe interna.');
   const { supabaseAdmin } = await import('../integrations/supabase/client.server');
   return supabaseAdmin;
 }

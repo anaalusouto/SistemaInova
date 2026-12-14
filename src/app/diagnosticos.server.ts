@@ -4,6 +4,8 @@
 // mapeamento (Organização + Aplicação + versão) e versionamento. As funções
 // de Matriz/IEO/Cesta/Parecer/Anexos entram nas fases seguintes.
 import { createServerFn } from '@tanstack/react-start';
+import { exigirAcessoRecurso } from './acessoComunidade.server';
+import { exigirAcessoComunidade } from './lib/acessoComunidade';
 import { nomeCurtoOrg } from './lib/navegacaoOrg';
 import { validarDocumento, LIMITE_DOCUMENTO } from './lib/documentosRegistro';
 import { diagnosticoAtual } from './diagnostic/navegacaoDiagnostico';
@@ -26,8 +28,20 @@ async function getAdmin() {
 
 
 async function exigirEscritaDiagnostico() { return (await import('./sessao.server')).exigirEscrita(); }
+async function exigirOrganizacaoPermitida(id: string) {
+  const usuario = await (await import('./sessao.server')).exigirSessao();
+  if (usuario.escopo?.tipo === 'comunidade') exigirAcessoComunidade(usuario.escopo, id);
+}
+async function exigirDiagnosticoPermitido(id: string) {
+  const usuario = await (await import('./sessao.server')).exigirSessao();
+  if (usuario.escopo?.tipo === 'comunidade') {
+    const { supabaseAdmin } = await import('../integrations/supabase/client.server');
+    await exigirAcessoRecurso(supabaseAdmin, usuario.escopo, 'diagnostico', id);
+  }
+}
 async function exigirDiagnosticoEditavel(id: string) {
   const usuario = await exigirEscritaDiagnostico();
+  await exigirDiagnosticoPermitido(id);
   const db = await getAdmin();
   const {data, error} = await db.from('diagnosticos').select('status').eq('id',id).maybeSingle();
   if(error || !data) throw new Error('Mapeamento não encontrado.');
@@ -82,6 +96,7 @@ export const listarNotasMapeamentos = createServerFn({ method: 'GET' })
   })
   .handler(async ({ data }) => {
     if (!data.organizacaoIds.length) return [];
+    for (const id of data.organizacaoIds) await exigirOrganizacaoPermitida(id);
     const db = await getAdmin();
     const aplicacoes = await db.from('diagnosticos').select('*').in('comunidade_id', data.organizacaoIds);
     if (aplicacoes.error) throw new Error(mensagemMapeamento(aplicacoes.error));
@@ -112,11 +127,17 @@ export const listarNotasMapeamentos = createServerFn({ method: 'GET' })
 /** Visão Geral: uma linha por Organização, com o resumo do mapeamento mais recente. */
 export const listarVisaoGeralDiagnosticos = createServerFn({ method: 'GET' }).handler(
   async (): Promise<OrganizacaoDiagnosticoResumo[]> => {
+    const usuario = await (await import('./sessao.server')).exigirSessao();
     const supabaseAdmin = await getAdmin();
-    const { data, error } = await supabaseAdmin
+    let consulta = supabaseAdmin
       .from('comunidades')
       .select('id, code, nome, segmento_social, diagnosticos(id, data_aplicacao, versao, status, criado_em, atualizado_em)')
       .order('nome');
+    if (usuario.escopo?.tipo === 'comunidade') {
+      if (!usuario.escopo.comunidadeId) throw new Error('Conta sem comunidade vinculada.');
+      consulta = consulta.eq('id', usuario.escopo.comunidadeId);
+    }
+    const { data, error } = await consulta;
     if (error) throw new Error(mensagemMapeamento(error));
 
     return (data ?? []).map((row: any): OrganizacaoDiagnosticoResumo => {
@@ -137,6 +158,7 @@ export const listarVisaoGeralDiagnosticos = createServerFn({ method: 'GET' }).ha
 export const listarDiagnosticosPorComunidade = createServerFn({ method: 'GET' })
   .validator((d: { comunidadeId: string }) => d)
   .handler(async ({ data: { comunidadeId } }): Promise<DiagnosticoResumo[]> => {
+    await exigirOrganizacaoPermitida(comunidadeId);
     const supabaseAdmin = await getAdmin();
     const { data, error } = await supabaseAdmin
       .from('diagnosticos')
@@ -151,6 +173,8 @@ export const listarDiagnosticosPorComunidade = createServerFn({ method: 'GET' })
 export const getDiagnostico = createServerFn({ method: 'GET' })
   .validator((d: { id: string; comunidadeId?: string }) => d)
   .handler(async ({ data: { id, comunidadeId } }): Promise<DiagnosticoResumo> => {
+    await exigirDiagnosticoPermitido(id);
+    if (comunidadeId) await exigirOrganizacaoPermitida(comunidadeId);
     const supabaseAdmin = await getAdmin();
     let consulta = supabaseAdmin.from('diagnosticos').select('*').eq('id', id);
     if (comunidadeId) consulta = consulta.eq('comunidade_id', comunidadeId);
@@ -187,6 +211,7 @@ export const atualizarInformacoesGeraisDiagnostico = createServerFn({ method: 'P
 export const getInformacoesGeraisDiagnostico = createServerFn({ method: 'GET' })
   .validator((d: { diagnosticoId: string }) => d)
   .handler(async ({ data }): Promise<{ nomeOrganizacao: string; classificacao: string; dataAplicacao: string; versao: number; arquivoReferencia: string; estagioRegistrado: string }> => {
+    await exigirDiagnosticoPermitido(data.diagnosticoId);
     const db = await getAdmin();
     const [diag, parecer] = await Promise.all([
       db.from('diagnosticos').select('id,comunidade_id,data_aplicacao,versao,comunidades(nome,segmento_social)').eq('id', data.diagnosticoId).maybeSingle(),
@@ -203,6 +228,7 @@ export const criarDiagnostico = createServerFn({ method: 'POST' })
   .validator((d: { comunidadeId: string; dataAplicacao: string }) => d)
   .handler(async ({ data: { comunidadeId, dataAplicacao } }): Promise<DiagnosticoResumo> => {
     await exigirEscritaDiagnostico();
+    await exigirOrganizacaoPermitida(comunidadeId);
     const supabaseAdmin = await getAdmin();
     const { data: row, error } = await supabaseAdmin
       .from('diagnosticos')
@@ -236,6 +262,8 @@ export const excluirDiagnostico = createServerFn({ method: 'POST' })
   })
   .handler(async ({ data }): Promise<{ arquivosPendentes: boolean }> => {
     await exigirEscritaDiagnostico();
+    await exigirOrganizacaoPermitida(data.comunidadeId);
+    await exigirDiagnosticoPermitido(data.id);
     const db = await getAdmin();
     const atual = await db.from('diagnosticos').select('id').eq('id', data.id).eq('comunidade_id', data.comunidadeId).maybeSingle();
     if (atual.error) throw new Error(mensagemMapeamento(atual.error));
@@ -301,6 +329,8 @@ function mapMatrizResposta(row: any): MatrizResposta {
 export const listarRespostasMatriz = createServerFn({ method: 'GET' })
   .validator((d: { diagnosticoId: string; organizacaoId?: string }) => d)
   .handler(async ({ data: { diagnosticoId, organizacaoId } }): Promise<MatrizResposta[]> => {
+    await exigirDiagnosticoPermitido(diagnosticoId);
+    if (organizacaoId) await exigirOrganizacaoPermitida(organizacaoId);
     const supabaseAdmin = await getAdmin();
     if(organizacaoId) {
       const {data: pai,error: falha}=await supabaseAdmin.from('diagnosticos').select('id').eq('id',diagnosticoId).eq('comunidade_id',organizacaoId).maybeSingle();
@@ -318,6 +348,8 @@ export const salvarMatrizPrototipo = createServerFn({method:'POST'})
     // O caderno impresso pode não trazer experiência; ausente significa não informada.
     const normalizada = entrada ? { ...entrada, experiencia: entrada.experiencia ?? null } : entrada;
     validarMatrizPrototipo(normalizada);
+    await exigirOrganizacaoPermitida(entrada.organizacaoId);
+    await exigirDiagnosticoPermitido(entrada.diagnosticoId);
     // O enunciado pertence ao catálogo, mesmo em requisições diretas ou importações.
     const data={...normalizada,nomeFuncao:FUNCOES_MATRIZ.find(f=>f.id===normalizada.funcaoId)!.nome};
     const db=await getAdmin();
@@ -344,6 +376,8 @@ export const salvarMatrizPrototipo = createServerFn({method:'POST'})
 
 function mapImportacao(r:any):ImportacaoSalva {return {id:r.id,dados:r.dados,origem:r.origem,pendentes:r.pendentes,estado:r.estado,criadoEm:r.criado_em};}
 async function validarContextoImportacao(organizacaoId:string,diagnosticoId:string){
+  await exigirOrganizacaoPermitida(organizacaoId);
+  await exigirDiagnosticoPermitido(diagnosticoId);
   const db=await getAdmin();
   const {data,error}=await db.from('diagnosticos').select('id').eq('id',diagnosticoId).eq('comunidade_id',organizacaoId).maybeSingle();
   if(error||!data)throw new Error('A aplicação não pertence à organização selecionada.');
@@ -361,6 +395,8 @@ export const registrarImportacaoMatriz=createServerFn({method:'POST'})
   .validator((d:{organizacaoId:string;diagnosticoId:string;origem:OrigemPdf;texto:string})=>d)
   .handler(async({data}):Promise<ImportacaoSalva>=>{
     const autor=await exigirEscritaDiagnostico();
+    await exigirOrganizacaoPermitida(data.organizacaoId);
+    await exigirDiagnosticoPermitido(data.diagnosticoId);
     if(!data.origem||typeof data.origem.nomeArquivo!=='string'||!data.origem.nomeArquivo.toLowerCase().endsWith('.pdf')||data.origem.nomeArquivo.length>255||!/^[a-f0-9]{64}$/.test(data.origem.sha256)||!Number.isInteger(data.origem.tamanho)||data.origem.tamanho<1||data.origem.tamanho>10485760)throw new Error('Origem do PDF inválida.');
     const dados=interpretarTextoMatriz(data.texto);
     if(!Object.keys(dados.conferencia).length)throw new Error('Nenhuma função oficial foi identificada no PDF.');
@@ -371,7 +407,10 @@ export const registrarImportacaoMatriz=createServerFn({method:'POST'})
 export const descartarImportacaoMatriz=createServerFn({method:'POST'})
   .validator((d:{organizacaoId:string;diagnosticoId:string;importacaoId:string})=>d)
   .handler(async({data}):Promise<void>=>{
-    await exigirEscritaDiagnostico();const db=await getAdmin();
+    await exigirEscritaDiagnostico();
+    await exigirOrganizacaoPermitida(data.organizacaoId);
+    await exigirDiagnosticoPermitido(data.diagnosticoId);
+    const db=await getAdmin();
     const {error}=await db.rpc('descartar_importacao_matriz',{p_organizacao:data.organizacaoId,p_diagnostico:data.diagnosticoId,p_importacao:data.importacaoId});
     if(error)throw new Error(mensagemMapeamento(error));
   });
@@ -403,6 +442,7 @@ function mapIeoResposta(row: any): IeoResposta {
 export const listarRespostasIeo = createServerFn({ method: 'GET' })
   .validator((d: { diagnosticoId: string }) => d)
   .handler(async ({ data: { diagnosticoId } }): Promise<IeoResposta[]> => {
+    await exigirDiagnosticoPermitido(diagnosticoId);
     const supabaseAdmin = await getAdmin();
     const { data, error } = await supabaseAdmin.from('diagnostico_ieo').select('*').eq('diagnostico_id', diagnosticoId);
     if (error) throw new Error(mensagemMapeamento(error));
@@ -481,6 +521,7 @@ function mapProdutoRow(row: any): Produto {
 export const listarProdutos = createServerFn({ method: 'GET' })
   .validator((d: { diagnosticoId: string }) => d)
   .handler(async ({ data: { diagnosticoId } }): Promise<Produto[]> => {
+    await exigirDiagnosticoPermitido(diagnosticoId);
     const supabaseAdmin = await getAdmin();
     const { data, error } = await supabaseAdmin.from('diagnostico_produtos').select('*').eq('diagnostico_id', diagnosticoId).order('criado_em');
     if (error) throw new Error(mensagemMapeamento(error));
@@ -490,6 +531,7 @@ export const listarProdutos = createServerFn({ method: 'GET' })
 export const listarCategoriasProduto = createServerFn({ method: 'GET' })
   .validator((d: { diagnosticoId: string }) => d)
   .handler(async ({ data: { diagnosticoId } }): Promise<CategoriaProduto[]> => {
+    await exigirDiagnosticoPermitido(diagnosticoId);
     const db = await getAdmin();
     const { data, error } = await db.from('diagnostico_cesta_categorias').select('id,diagnostico_id,nome').eq('diagnostico_id', diagnosticoId).order('nome');
     if (error) throw new Error(mensagemMapeamento(error));
@@ -623,6 +665,7 @@ function mapParecer(row: any, diagnosticoId: string): Parecer {
 export const getParecer = createServerFn({ method: 'GET' })
   .validator((d: { diagnosticoId: string }) => d)
   .handler(async ({ data: { diagnosticoId } }): Promise<Parecer> => {
+    await exigirDiagnosticoPermitido(diagnosticoId);
     const supabaseAdmin = await getAdmin();
     const { data: row, error } = await supabaseAdmin.from('diagnostico_parecer').select('*').eq('diagnostico_id', diagnosticoId).maybeSingle();
     if (error) throw new Error(mensagemMapeamento(error));
@@ -812,6 +855,7 @@ function mapAnexo(row: any): Anexo {
 export const listarChecklist = createServerFn({ method: 'GET' })
   .validator((d: { diagnosticoId: string }) => d)
   .handler(async ({ data: { diagnosticoId } }): Promise<ChecklistItemResposta[]> => {
+    await exigirDiagnosticoPermitido(diagnosticoId);
     const supabaseAdmin = await getAdmin();
     const { data, error } = await supabaseAdmin.from('diagnostico_checklist_itens').select('*').eq('diagnostico_id', diagnosticoId);
     if (error) throw new Error(mensagemMapeamento(error));
@@ -893,7 +937,9 @@ export const uploadAnexoChecklist = createServerFn({ method: 'POST' })
 export const getAnexo = createServerFn({ method: 'GET' })
   .validator((d: { anexoId: string }) => d)
   .handler(async ({ data: { anexoId } }): Promise<{ anexo: Anexo; url: string }> => {
+    const usuario = await (await import('./sessao.server')).exigirSessao();
     const supabaseAdmin = await getAdmin();
+    if (usuario.escopo?.tipo === 'comunidade') await exigirAcessoRecurso(supabaseAdmin, usuario.escopo, 'anexoDiagnostico', anexoId);
     const { data: row, error } = await supabaseAdmin.from('diagnostico_anexos').select('*').eq('id', anexoId).single();
     if (error) throw new Error(mensagemMapeamento(error));
     const { data: signed, error: signError } = await supabaseAdmin.storage
@@ -917,12 +963,18 @@ export interface DiagnosticoConcluidoResumo {
 
 export const listarDiagnosticosConcluidosParaRelatorio = createServerFn({ method: 'GET' }).handler(
   async (): Promise<DiagnosticoConcluidoResumo[]> => {
+    const usuario = await (await import('./sessao.server')).exigirSessao();
     const supabaseAdmin = await getAdmin();
-    const { data, error } = await supabaseAdmin
+    let consulta = supabaseAdmin
       .from('diagnosticos')
       .select('id, data_aplicacao, versao, comunidades(nome, code, segmento_social)')
       .eq('status', 'concluido')
       .order('data_aplicacao', { ascending: false });
+    if (usuario.escopo?.tipo === 'comunidade') {
+      if (!usuario.escopo.comunidadeId) throw new Error('Conta sem comunidade vinculada.');
+      consulta = consulta.eq('comunidade_id', usuario.escopo.comunidadeId);
+    }
+    const { data, error } = await consulta;
     if (error) throw new Error(mensagemMapeamento(error));
     return (data ?? []).map((row: any) => ({
       diagnosticoId: row.id, dataAplicacao: row.data_aplicacao, versao: row.versao,
@@ -945,6 +997,7 @@ export interface DiagnosticoCompleto {
 export const getDadosCompletosDiagnostico = createServerFn({ method: 'GET' })
   .validator((d: { diagnosticoId: string }) => d)
   .handler(async ({ data: { diagnosticoId } }): Promise<DiagnosticoCompleto> => {
+    await exigirDiagnosticoPermitido(diagnosticoId);
     const supabaseAdmin = await getAdmin();
     const [diagRes, matrizRes, ieoRes, produtosRes, parecerRes, cadernoRes] = await Promise.all([
       supabaseAdmin.from('diagnosticos').select('*, comunidades(nome, code, segmento_social)').eq('id', diagnosticoId).single(),
@@ -974,6 +1027,8 @@ export const getDadosCompletosDiagnostico = createServerFn({ method: 'GET' })
   });
 
 async function carregarIntercambio(organizacaoId:string, diagnosticoId:string):Promise<DocumentoIntercambio> {
+  await exigirOrganizacaoPermitida(organizacaoId);
+  await exigirDiagnosticoPermitido(diagnosticoId);
   const db=await getAdmin();
   const [diagnostico,matriz,caderno,produtos,categorias,parecer]=await Promise.all([
     db.from('diagnosticos').select('id').eq('id',diagnosticoId).eq('comunidade_id',organizacaoId).maybeSingle(),
@@ -1035,6 +1090,7 @@ export const criarNovaVersaoDiagnostico = createServerFn({ method: 'POST' })
   .validator((d: { diagnosticoAnteriorId: string }) => d)
   .handler(async ({ data: { diagnosticoAnteriorId } }): Promise<DiagnosticoResumo> => {
     await exigirEscritaDiagnostico();
+    await exigirDiagnosticoPermitido(diagnosticoAnteriorId);
     const supabaseAdmin = await getAdmin();
     const { data: anterior, error: getError } = await supabaseAdmin
       .from('diagnosticos')

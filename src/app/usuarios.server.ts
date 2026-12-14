@@ -7,7 +7,6 @@
 // dependência nova) — ver hashPassword/verifyPassword abaixo.
 import { createServerFn } from '@tanstack/react-start';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import { notificarNovaSolicitacao, notificarSolicitacaoDecidida } from './email.server';
 
 export type UserRole = 'admin' | 'estagiario' | 'visualizador';
 
@@ -28,12 +27,15 @@ export interface PublicUser {
 export interface SessionUser extends PublicUser {
   email: string | null;
   notifEmail: boolean;
+  escopo: { tipo: 'interno' } | { tipo: 'comunidade'; comunidadeId: string };
 }
 
 export interface ManagedUser extends PublicUser {
   email: string | null;
   notifEmail: boolean;
   criadoEm: string;
+  tipoAcesso: 'interno' | 'comunidade';
+  comunidadeAcessoId: string | null;
 }
 
 async function getAdmin() {
@@ -63,7 +65,8 @@ function toPublicUser(row: any): PublicUser {
 }
 
 function toSessionUser(row: any): SessionUser {
-  return { ...toPublicUser(row), email: row.email ?? null, notifEmail: row.notif_email };
+  if (row.tipo_acesso === 'comunidade' && !row.comunidade_acesso_id) throw new Error('Conta sem comunidade vinculada.');
+  return { ...toPublicUser(row), email: row.email ?? null, notifEmail: row.notif_email, escopo: row.tipo_acesso === 'comunidade' && row.comunidade_acesso_id ? { tipo: 'comunidade', comunidadeId: row.comunidade_acesso_id } : { tipo: 'interno' } };
 }
 
 function hasAdminPowers(row: any): boolean {
@@ -82,6 +85,8 @@ export const autenticar = createServerFn({ method: 'POST' })
       .maybeSingle();
     if (error) throw new Error(error.message);
     if (!data || !verifyPassword(senha, data.senha_hash)) return null;
+    if (data.tipo_acesso !== 'interno' && data.tipo_acesso !== 'comunidade') return null;
+    if (data.tipo_acesso === 'comunidade' && (!data.comunidade_acesso_id || data.papel !== 'estagiario' || data.admin_override)) return null;
     // Abre a sessão do lado do servidor (cookie httpOnly). O objeto devolvido
     // aqui alimenta a UI, mas quem autoriza escrita é o cookie — ver
     // sessao.server.ts e RN-001.
@@ -107,19 +112,26 @@ export const verificarAdmin = createServerFn({ method: 'POST' })
 /** Heartbeat de presença — chamado periodicamente pelo cliente enquanto a aba está aberta. */
 export const registrarPresenca = createServerFn({ method: 'POST' })
   .validator((d: { login: string }) => d)
-  .handler(async ({ data }): Promise<void> => {
+  .handler(async (): Promise<void> => {
+    const usuario = await (await import('./sessao.server')).exigirSessao();
     const supabaseAdmin = await getAdmin();
     const { error } = await supabaseAdmin
       .from('usuarios')
       .update({ ultimo_acesso: new Date().toISOString() })
-      .ilike('login', data.login.trim());
+      .eq('id', usuario.id);
     if (error) throw new Error(error.message);
   });
 
 /** Lista pública de pessoas (para seleção de responsáveis) — sem dados sensíveis. */
 export const listarPessoas = createServerFn({ method: 'GET' }).handler(async (): Promise<PublicUser[]> => {
+  const usuario = await (await import('./sessao.server')).exigirSessao();
   const supabaseAdmin = await getAdmin();
-  const { data, error } = await supabaseAdmin.from('usuarios').select('*').order('nome_exibicao');
+  let consulta = supabaseAdmin.from('usuarios').select('*').order('nome_exibicao');
+  if (usuario.escopo?.tipo === 'comunidade') {
+    if (!usuario.escopo.comunidadeId) throw new Error('Conta sem comunidade vinculada.');
+    consulta = consulta.eq('tipo_acesso', 'comunidade').eq('comunidade_acesso_id', usuario.escopo.comunidadeId);
+  }
+  const { data, error } = await consulta;
   if (error) throw new Error(error.message);
   return (data ?? []).map(toPublicUser);
 });
@@ -149,23 +161,47 @@ export const listarUsuarios = createServerFn({ method: 'POST' })
     if (error) throw new Error(error.message);
     return (data ?? []).map(row => ({
       ...toPublicUser(row), email: row.email ?? null, notifEmail: row.notif_email, criadoEm: row.criado_em,
+      tipoAcesso: row.tipo_acesso === 'comunidade' ? 'comunidade' : 'interno', comunidadeAcessoId: row.comunidade_acesso_id ?? null,
     }));
   });
 
 /** Cria um novo usuário — só para admins. */
 export const criarUsuario = createServerFn({ method: 'POST' })
-  .validator((d: AdminAction & { login: string; senha: string; nomeExibicao: string; role: UserRole; adminOverride?: boolean; email?: string; tagCesupa?: boolean }) => d)
+  .validator((d: AdminAction & { login: string; senha: string; nomeExibicao: string; role: UserRole; adminOverride?: boolean; email?: string; tagCesupa?: boolean; comunidadeAcessoId?: string }) => d)
   .handler(async ({ data }): Promise<void> => {
     const supabaseAdmin = await requireAdmin(data.actingLogin, data.actingSenha);
     const login = data.login.trim();
     if (!login || !data.senha || !data.nomeExibicao.trim()) throw new Error('Preencha login, senha e nome de exibição.');
+    const comunidadeId = data.comunidadeAcessoId?.trim() || null;
+    if (comunidadeId) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(comunidadeId)) throw new Error('Comunidade inválida.');
+      if (data.role !== 'estagiario' || data.adminOverride || data.tagCesupa) throw new Error('Conta comunitária não pode ter poderes administrativos ou identificação CESUPA.');
+      const { data: comunidade, error: erroComunidade } = await supabaseAdmin.from('comunidades').select('id').eq('id', comunidadeId).maybeSingle();
+      if (erroComunidade || !comunidade) throw new Error('Comunidade não encontrada.');
+    }
     const { data: existing } = await supabaseAdmin.from('usuarios').select('id').ilike('login', login).maybeSingle();
     if (existing) throw new Error('Já existe um usuário com esse login.');
     const { error } = await supabaseAdmin.from('usuarios').insert({
       login, senha_hash: hashPassword(data.senha), nome_exibicao: data.nomeExibicao.trim(),
       papel: data.role, admin_override: !!data.adminOverride, email: data.email?.trim() || null, tag_cesupa: data.tagCesupa === true,
+      tipo_acesso: comunidadeId ? 'comunidade' : 'interno', comunidade_acesso_id: comunidadeId,
     });
     if (error) throw new Error(error.message);
+  });
+
+/** Atualiza o vínculo de uma conta já comunitária sem alterar contas internas. */
+export const vincularComunidadeUsuario = createServerFn({ method: 'POST' })
+  .validator((d: AdminAction & { usuarioId: string; comunidadeId: string }) => d)
+  .handler(async ({ data }): Promise<void> => {
+    const db = await requireAdmin(data.actingLogin, data.actingSenha);
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuid.test(data.usuarioId) || !uuid.test(data.comunidadeId)) throw new Error('Conta ou comunidade inválida.');
+    const { data: org, error: erroOrg } = await db.from('comunidades').select('id').eq('id', data.comunidadeId).maybeSingle();
+    if (erroOrg || !org) throw new Error('Comunidade não encontrada.');
+    const { data: conta, error } = await db.from('usuarios').update({ comunidade_acesso_id: data.comunidadeId })
+      .eq('id', data.usuarioId).eq('tipo_acesso', 'comunidade').select('id').maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!conta) throw new Error('Conta comunitária não encontrada.');
   });
 
 /** Atualiza papel/override/e-mail/senha de um usuário existente — só para admins. */
@@ -307,31 +343,6 @@ export const atualizarPreferenciasNotificacao = createServerFn({ method: 'POST' 
   });
 
 /** Registra uma nova solicitação pendente e avisa os admins (in-app fica a cargo do realtime; aqui só o e-mail). */
-export const avisarNovaSolicitacao = createServerFn({ method: 'POST' })
-  .validator((d: { autorNome: string; projetoNome: string; resumo: string }) => d)
-  .handler(async ({ data }): Promise<void> => {
-    const supabaseAdmin = await getAdmin();
-    const { data: admins, error } = await supabaseAdmin
-      .from('usuarios').select('email').eq('papel', 'admin').eq('notif_email', true).not('email', 'is', null);
-    if (error) throw new Error(error.message);
-    const emails = (admins ?? []).map(a => a.email).filter((e): e is string => !!e);
-    if (emails.length) await notificarNovaSolicitacao(emails, data.autorNome, data.projetoNome, data.resumo);
-  });
-
-/** Avisa o autor de uma solicitação que ela foi aprovada/recusada. */
-export const avisarSolicitacaoDecidida = createServerFn({ method: 'POST' })
-  .validator((d: { autorNome: string; aprovado: boolean; projetoNome: string; resumo: string; revisadoPor: string }) => d)
-  .handler(async ({ data }): Promise<void> => {
-    const supabaseAdmin = await getAdmin();
-    // aprovacoes_pendentes guarda o nome de exibição do autor (não o login) — mesmo padrão do log de auditoria.
-    const { data: user, error } = await supabaseAdmin
-      .from('usuarios').select('email, notif_email').ilike('nome_exibicao', data.autorNome).maybeSingle();
-    if (error) throw new Error(error.message);
-    if (user?.email && user.notif_email) {
-      await notificarSolicitacaoDecidida(user.email, data.aprovado, data.projetoNome, data.resumo, data.revisadoPor);
-    }
-  });
-
 // ---------------------------------------------------------------------------
 // Sessão exposta ao cliente
 //
@@ -347,6 +358,7 @@ export interface UsuarioSessao {
   displayName: string;
   role: UserRole;
   adminOverride: boolean;
+  escopo: import('./lib/acessoComunidade').EscopoUsuario;
 }
 
 /**

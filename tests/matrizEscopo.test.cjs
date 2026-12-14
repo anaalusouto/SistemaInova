@@ -9,7 +9,7 @@ function ambiente({consulta=false,falha=null,organizacaoValida=true}={}) {
     const q={select(){return q;},eq(k,v){evento.filtros.push([k,v]);return q;},async maybeSingle(){return result();},then(ok,bad){return Promise.resolve(result()).then(ok,bad);}};return q;
   }};
   function load(file) {
-    file=path.resolve(file);if(!path.extname(file))file+='.ts';if(cache.has(file))return cache.get(file).exports;
+    file=path.resolve(file);if(!/\.(ts|tsx|js|cjs)$/.test(file))file+='.ts';if(cache.has(file))return cache.get(file).exports;
     const m={exports:{}};cache.set(file,m);
     const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
     new Function('require','module','exports',code)(r=>{
@@ -48,6 +48,13 @@ test('gravação envia organização e aplicação à operação atômica e cons
   assert.equal(a.eventos[0].args.p_organizacao,input.organizacaoId);assert.equal(a.eventos[0].args.p_diagnostico,input.diagnosticoId);
   assert.equal(row.nomeFuncao,'Representação e articulação institucional');assert.equal(row.experiencia,input.experiencia);assert.equal(row.externo,input.externo);
   assert.equal(a.eventos[0].args.p_nome,'Representação e articulação institucional','Nome enviado pelo cliente não altera o enunciado oficial');
+});
+test('gravação aceita experiência ausente no caderno impresso sem inventar valor',async()=>{
+  const a=ambiente();const {experiencia: _experiencia,...semExperiencia}=input;
+  const row=await a.load('src/app/diagnosticos.server.ts').salvarMatrizPrototipo({data:semExperiencia});
+  assert.equal(a.eventos[0].args.p_experiencia,null);
+  assert.equal(JSON.parse(JSON.stringify(a.eventos[0].args)).p_experiencia,null);
+  assert.equal(row.experiencia,null);
 });
 test('consulta não grava; falha do banco não se apresenta como sucesso',async()=>{
   const a=ambiente({consulta:true});await assert.rejects(a.load('src/app/diagnosticos.server.ts').salvarMatrizPrototipo({data:input}),/permissão/);assert.equal(a.eventos.length,0);

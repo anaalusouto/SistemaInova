@@ -1,4 +1,5 @@
 import { createServerFn } from '@tanstack/react-start';
+import { exigirAcessoRecurso } from './acessoComunidade.server';
 
 export type EscopoSolicitacao = 'meta' | 'rubrica' | 'ambas';
 export interface SolicitacaoInput {
@@ -18,9 +19,10 @@ const projetoValido = (n: number) => Number.isSafeInteger(n) && n > 0;
 export const listarSolicitacoesMudanca = createServerFn({ method: 'GET' })
   .validator((d: { projetoId: number }) => d)
   .handler(async ({ data }): Promise<SolicitacaoMudanca[]> => {
-    await sessao();
+    const usuario = await sessao();
     if (!projetoValido(data.projetoId)) throw new Error('Projeto inválido.');
     const db = await admin();
+    if (usuario.escopo?.tipo === 'comunidade') await exigirAcessoRecurso(db, usuario.escopo, 'projeto', data.projetoId);
     const { data: linhas, error } = await db.from('solicitacoes_mudanca').select('id,escopo,meta_nome,rubrica_nome,descricao,justificativa,documento_id,autor_nome,criado_em,decisao,decisao_parecer,decisao_autor,decisao_em').eq('projeto_id', data.projetoId).order('criado_em', { ascending: false });
     if (error) throw new Error('Não foi possível carregar as solicitações.');
     return (linhas ?? []).map(r => ({ id:r.id, escopo:r.escopo as EscopoSolicitacao, metaNome:r.meta_nome, rubricaNome:r.rubrica_nome, descricao:r.descricao, justificativa:r.justificativa, documentoId:r.documento_id, autor:r.autor_nome, criadoEm:r.criado_em, decisao:r.decisao, decisaoParecer:r.decisao_parecer, decisaoAutor:r.decisao_autor, decisaoEm:r.decisao_em }));
@@ -47,6 +49,7 @@ export const criarSolicitacaoMudanca = createServerFn({ method: 'POST' })
       || typeof data.descricao !== 'string' || !data.descricao.trim() || data.descricao.length > 20000
       || typeof data.justificativa !== 'string' || !data.justificativa.trim() || data.justificativa.length > 20000) throw new Error('Preencha o escopo, os vínculos, a descrição e a justificativa.');
     const db = await admin();
+    if (usuario.escopo?.tipo === 'comunidade') await exigirAcessoRecurso(db, usuario.escopo, 'projeto', data.projetoId);
     const { data: id, error } = await db.rpc('registrar_solicitacao_mudanca', { p_id:data.id, p_projeto:data.projetoId, p_escopo:data.escopo, p_meta:data.metaId, p_rubrica:data.rubricaId, p_descricao:data.descricao, p_justificativa:data.justificativa, p_documento:data.documentoId, p_usuario:usuario.id, p_autor:usuario.displayName });
     if (error) throw new Error(error.message);
     return id as string;

@@ -17,6 +17,7 @@
  * seria rejeitado — antes de entrar.
  */
 import { createServerFn } from '@tanstack/react-start';
+import { exigirAcessoRecurso } from './acessoComunidade.server';
 import { chaveDeOrigem } from './lib/orcamento';
 import { camposPlanejados } from './lib/orcamentoRevisao';
 import { vincularMetasDoOrcamento, type MetaDoOrcamento, type VinculoMeta } from './lib/orcamentoMetas';
@@ -96,7 +97,8 @@ export interface PreviaImportacao {
 export const lerPlanilha = createServerFn({ method: 'POST' })
   .validator((d: { projetoId: number; dataUrl: string; aba?: string; mapeamento?: MapeamentoColunas; metasPorLinha?: Record<string, string> }) => d)
   .handler(async ({ data }): Promise<PreviaImportacao> => {
-    await exigirEscrita();
+    const sessao = await exigirEscrita();
+    if (sessao.escopo?.tipo === 'comunidade') await exigirAcessoRecurso(await getAdmin(), sessao.escopo, 'projeto', data.projetoId);
 
     const workbook = await abrirPlanilha(data.dataUrl);
     const abas: string[] = workbook.SheetNames ?? [];
@@ -197,6 +199,7 @@ export const aplicarImportacao = createServerFn({ method: 'POST' })
   .handler(async ({ data }): Promise<{ incluidos: number; alterados: number; ausentes: number; versao: number }> => {
     const sessao = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    if (sessao.escopo?.tipo === 'comunidade') await exigirAcessoRecurso(supabaseAdmin, sessao.escopo, 'projeto', data.projetoId);
     if (typeof data.antes !== 'string') throw new PlanilhaInvalida('Reabra a prévia do orçamento antes de confirmar a substituição.');
 
     const workbook = await abrirPlanilha(data.dataUrl);

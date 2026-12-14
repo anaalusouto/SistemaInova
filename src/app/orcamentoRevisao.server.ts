@@ -1,4 +1,5 @@
 import { createServerFn } from '@tanstack/react-start';
+import { exigirAcessoRecurso } from './acessoComunidade.server';
 import { camposPlanejados, validarPlanejado, type PlanejadoInput } from './lib/orcamentoRevisao';
 import { chaveDeOrigem } from './lib/orcamento';
 
@@ -10,6 +11,7 @@ export const salvarPlanejado = createServerFn({ method: 'POST' })
     const problemas = validarPlanejado(data.item);
     if (problemas.length) throw new Error(problemas.join(' '));
     const { supabaseAdmin: db } = await import('../integrations/supabase/client.server');
+    if (sessao.escopo?.tipo === 'comunidade') await exigirAcessoRecurso(db, sessao.escopo, 'projeto', data.projetoId);
     const { data: rows, error } = await db.from('orcamento_itens').select('*')
       .eq('projeto_id', data.projetoId).eq('vigente', true).order('id');
     if (error) throw new Error(`Não foi possível ler o orçamento. ${error.message}`);

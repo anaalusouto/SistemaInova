@@ -15,6 +15,7 @@
  * existe.
  */
 import { createServerFn } from '@tanstack/react-start';
+import { exigirAcessoRecurso, exigirRecursoDoProjeto } from './acessoComunidade.server';
 
 async function getAdmin() {
   const { supabaseAdmin } = await import('../integrations/supabase/client.server');
@@ -142,6 +143,20 @@ export const enviarAnexo = createServerFn({ method: 'POST' })
       dono = String(data.projetoId);
     }
 
+    // Autoriza também o registro de destino real, não apenas o projeto que o
+    // navegador informa. Nenhum arquivo sobe antes dessas verificações.
+    if (sessao.escopo?.tipo === 'comunidade') {
+      if (data.atividadeId) {
+        await exigirAcessoRecurso(supabaseAdmin, sessao.escopo, 'atividade', data.atividadeId);
+        await exigirAcessoRecurso(supabaseAdmin, sessao.escopo, 'projeto', data.projetoId!);
+        await exigirRecursoDoProjeto(supabaseAdmin, 'atividade', data.atividadeId, data.projetoId!);
+      } else if (data.orcamentoNotaId) {
+        await exigirAcessoRecurso(supabaseAdmin, sessao.escopo, 'notaOrcamento', data.orcamentoNotaId);
+      } else if (data.logComunicacaoId) {
+        await exigirAcessoRecurso(supabaseAdmin, sessao.escopo, 'contato', data.logComunicacaoId);
+      }
+    }
+
     const pasta = data.atividadeId ? 'atividades' : data.orcamentoNotaId ? 'notas' : 'contatos';
     const parentId = (data.atividadeId ?? data.logComunicacaoId ?? data.orcamentoNotaId)!;
     const storagePath = caminho(dono, pasta, parentId, data.nomeArquivo);
@@ -211,8 +226,10 @@ export const enviarAnexo = createServerFn({ method: 'POST' })
 export const urlDoAnexo = createServerFn({ method: 'POST' })
   .validator((d: { anexoId: string }) => d)
   .handler(async ({ data: { anexoId } }): Promise<{ url: string; nomeArquivo: string; tipoMime: string | null }> => {
-    await exigirSessao();
+    const usuario = await exigirSessao();
     const supabaseAdmin = await getAdmin();
+
+    if (usuario.escopo?.tipo === 'comunidade') await exigirAcessoRecurso(supabaseAdmin, usuario.escopo, 'anexoProjeto', anexoId);
 
     const { data: anexo, error } = await supabaseAdmin
       .from('projeto_anexos')
@@ -237,8 +254,10 @@ export const urlDoAnexo = createServerFn({ method: 'POST' })
 export const removerAnexo = createServerFn({ method: 'POST' })
   .validator((d: { anexoId: string }) => d)
   .handler(async ({ data: { anexoId } }): Promise<void> => {
-    await exigirEscrita();
+    const usuario = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+
+    if (usuario.escopo?.tipo === 'comunidade') await exigirAcessoRecurso(supabaseAdmin, usuario.escopo, 'anexoProjeto', anexoId);
 
     const { data: anexo } = await supabaseAdmin
       .from('projeto_anexos').select('storage_path').eq('id', anexoId).single();

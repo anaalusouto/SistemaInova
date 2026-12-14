@@ -150,10 +150,10 @@ export function Sidebar({ activeItem, onNavigate, isOpen = false, onClose, colla
       </div>
 
       <nav id="navegacao-principal" className="flex-1 min-h-0 px-3 py-2 overflow-y-auto overscroll-contain">
-        {topItems.map(i => renderBtn(i))}
+        {user?.escopo?.tipo !== 'comunidade' && topItems.map(i => renderBtn(i))}
 
         <div className="mt-1">
-          {bottomItems.map(i => (
+          {bottomItems.filter(i => user?.escopo?.tipo !== 'comunidade' || i.id !== 'schedule').map(i => (
             <div key={i.id}>
               {i.id === 'schedule' ? (
                 <>
@@ -186,7 +186,7 @@ export function Sidebar({ activeItem, onNavigate, isOpen = false, onClose, colla
           <div className="sidebar-user-info flex-1 min-w-0">
             <div className="truncate" style={{ color: 'var(--sidebar-foreground)', fontSize: '0.78rem', fontWeight: 500 }}>{user?.displayName ?? '—'}</div>
             <div style={{ color: 'var(--sidebar-foreground)', opacity: 0.6, fontSize: '0.68rem' }}>
-              {isAdmin ? 'Administrador' : 'Estagiário'}
+              {user?.escopo?.tipo === 'comunidade' ? 'Comunidade' : isAdmin ? 'Administrador' : 'Estagiário'}
             </div>
           </div>
           <button onClick={signOut} title="Sair" aria-label="Sair" className="flex-shrink-0 p-2 rounded-md hover:bg-accent">

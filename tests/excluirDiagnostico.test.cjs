@@ -48,7 +48,7 @@ test('exclusão de mapeamento: autorização, concorrência, cascatas e preserva
     }};return b;
   }};
   const cache=new Map();
-  function carregar(f){f=path.resolve(f);if(!path.extname(f))f+='.ts';if(cache.has(f))return cache.get(f).exports;const m={exports:{}};cache.set(f,m);
+  function carregar(f){f=path.resolve(f);if(!/\.(ts|tsx|js|cjs)$/.test(f))f+='.ts';if(cache.has(f))return cache.get(f).exports;const m={exports:{}};cache.set(f,m);
     const code=ts.transpileModule(fs.readFileSync(f,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
     new Function('require','module','exports',code)(r=>{
       if(r==='@tanstack/react-start')return{createServerFn:()=>{let v=d=>d;const fn={validator(x){v=x;return fn;},handler(h){return a=>h({data:v(a?.data)});}};return fn;}};

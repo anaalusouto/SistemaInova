@@ -36,8 +36,14 @@ function mapComunidade(row: any): ComunidadeResumo {
 }
 
 export const listarComunidades = createServerFn({ method: 'GET' }).handler(async (): Promise<ComunidadeResumo[]> => {
+  const usuario = await (await import('./sessao.server')).exigirSessao();
   const supabaseAdmin = await getAdmin();
-  const { data, error } = await supabaseAdmin.from('comunidades').select('*').order('nome');
+  let consulta = supabaseAdmin.from('comunidades').select('*').order('nome');
+  if (usuario.escopo?.tipo === 'comunidade') {
+    if (!usuario.escopo.comunidadeId) throw new Error('Conta sem comunidade vinculada.');
+    consulta = consulta.eq('id', usuario.escopo.comunidadeId);
+  }
+  const { data, error } = await consulta;
   if (error) throw new Error(error.message);
   return (data ?? []).map(mapComunidade);
 });

@@ -6,7 +6,7 @@ const ts = require('typescript');
 
 // Executa os handlers reais com sessão e banco isolados. Não usa credenciais,
 // rede nem registros reais. O índice/trigger ainda exige teste em PostgreSQL.
-function ambiente({ consulta = false, vinculados = [], orgExiste = true, etapa } = {}) {
+function ambiente({ consulta = false, vinculados = [], orgExiste = true, etapa, escopo, recursos = {} } = {}) {
   const escritas = [];
   const cache = new Map();
   const db = { async rpc(nome, dados) { escritas.push({ acao: 'rpc', nome, dados }); return { data: 'contato-teste', error: null }; }, from(tabela) {
@@ -15,6 +15,7 @@ function ambiente({ consulta = false, vinculados = [], orgExiste = true, etapa }
     let filtroId;
     let codigos = false;
     const resultado = () => {
+      if (recursos[tabela]) return { data: recursos[tabela][filtroId] ?? null, error: null };
       if (tabela === 'etapas') return { data: etapa, error: null };
       if (inserido) return { data: { id: 101, ...inserido, comunidades: { id: inserido.comunidade_id, nome: 'Org A' } }, error: null };
       if (atualizacao) return { data: { id: filtroId }, error: null };
@@ -48,7 +49,7 @@ function ambiente({ consulta = false, vinculados = [], orgExiste = true, etapa }
     const compilado = ts.transpileModule(fs.readFileSync(absoluto, 'utf8'), {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
     });
-    const exigir = async () => { if (consulta) throw new Error('Sem permissão para esta operação.'); return { login: 'teste', displayName: 'Verificador', role: 'admin' }; };
+    const exigir = async () => { if (consulta) throw new Error('Sem permissão para esta operação.'); return { login: 'teste', displayName: 'Verificador', role: 'admin', escopo }; };
     new Function('require', 'module', 'exports', compilado.outputText)(request => {
       if (request === '@tanstack/react-start') return { createServerFn: () => {
         let validar = d => d;
@@ -56,13 +57,42 @@ function ambiente({ consulta = false, vinculados = [], orgExiste = true, etapa }
         return fn;
       } };
       if (request.endsWith('/client.server')) return { supabaseAdmin: db };
-      if (request === './sessao.server') return { exigirEscrita: exigir, exigirAdmin: exigir, exigirSessao: async () => ({ login: 'teste' }) };
+      if (request === './sessao.server') return { exigirEscrita: exigir, exigirAdmin: exigir, exigirSessao: async () => ({ login: 'teste', escopo }) };
       return carregar(path.resolve(path.dirname(absoluto), request));
     }, mod, mod.exports);
     return mod.exports;
   }
   return { carregar, escritas };
 }
+
+test('operações de organização recusam outro vínculo antes de escrever', async () => {
+  const a = ambiente({ escopo: { tipo: 'comunidade', comunidadeId: 'org-a' } });
+  const api = a.carregar('src/app/organizacoes.server');
+  await assert.rejects(api.obterOrganizacao({ data: { id: 'org-b' } }), /Sem permissão/);
+  await assert.rejects(api.salvarLinkRelatorioOrg({ data: { organizacaoId: 'org-b', area: 'parecer', url: '' } }), /Sem permissão/);
+  await assert.rejects(api.salvarLacunasEtapas({ data: { organizacaoId: 'org-b', valor: true, anterior: null } }), /Sem permissão/);
+  await assert.rejects(api.criarNotaOrganizacao({ data: { organizacaoId: 'org-b', conteudo: 'nota' } }), /Sem permissão/);
+  await assert.rejects(api.criarRegistroContato({ data: { organizacaoId: 'org-b' } }), /Sem permissão/);
+  assert.deepEqual(a.escritas, []);
+});
+test('operações de projeto rejeitam recursos fora do vínculo comunitário', async () => {
+  const a = ambiente({ escopo: { tipo: 'comunidade', comunidadeId: 'org-a' } });
+  const api = a.carregar('src/app/projetos.server');
+  await assert.rejects(api.criarProjeto({ data: { comunidadeId: 'org-b' } }), /Sem permissão/);
+  await assert.rejects(api.atualizarProjeto({ data: { id: 202, patch: { name: 'Outro' } } }), /Sem permissão|não encontrado/);
+  await assert.rejects(api.excluirProjeto({ data: { id: 202 } }), /Sem permissão|não encontrado/);
+  await assert.rejects(api.addAporte({ data: { projectId: 202, aporte: {} } }), /Sem permissão|não encontrado/);
+  assert.deepEqual(a.escritas, []);
+});
+
+test('solicitação comunitária rejeita edição de meta de outro projeto antes de gravar', async () => {
+  const a = ambiente({ escopo: { tipo: 'comunidade', comunidadeId: 'org-a' }, recursos: {
+    projetos: { 101: { comunidade_id: 'org-a' } }, metas: { outra: { projeto_id: 202 } },
+  } });
+  const api = a.carregar('src/app/projetos.server');
+  await assert.rejects(api.submeterEdicaoMeta({ data: { projectId: 101, edit: { entity: 'meta', action: 'editar', targetId: 'outra', targetPath: 'Meta', to: 'Novo nome' } } }), /não pertence/);
+  assert.deepEqual(a.escritas, []);
+});
 
 test('API de criação não escreve sem organização nem com organização inexistente', async () => {
   for (const comunidadeId of [undefined, null, '']) {

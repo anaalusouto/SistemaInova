@@ -8,6 +8,9 @@
  * escrita.
  */
 import { createServerFn } from '@tanstack/react-start';
+import { exigirAcessoComunidade } from './lib/acessoComunidade';
+import { exigirAcessoRecurso, type RecursoComOrganizacao } from './acessoComunidade.server';
+import type { UsuarioSessao } from './sessao.server';
 import { nomeCurtoOrg } from './lib/navegacaoOrg';
 import { normalizarLinkRelatorio, type AreaRelatorioOrg } from './lib/relatoriosOrg';
 import {
@@ -31,6 +34,12 @@ async function exigirSessao() {
 async function exigirEscrita() {
   const m = await import('./sessao.server');
   return m.exigirEscrita();
+}
+function protegerOrganizacao(usuario: UsuarioSessao, organizacaoId: string) {
+  if (usuario.escopo?.tipo === 'comunidade') exigirAcessoComunidade(usuario.escopo, organizacaoId);
+}
+async function protegerRegistro(db: unknown, usuario: UsuarioSessao, tipo: RecursoComOrganizacao, id: string | number) {
+  if (usuario.escopo?.tipo === 'comunidade') await exigirAcessoRecurso(db, usuario.escopo, tipo, id);
 }
 
 const vazioParaNulo = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
@@ -124,12 +133,20 @@ function pendentesDoPlano(projeto: any): number {
 
 export const listarOrganizacoes = createServerFn({ method: 'GET' })
   .handler(async (): Promise<OrganizacaoResumo[]> => {
-    await exigirSessao();
+    const usuario = await exigirSessao();
     const supabaseAdmin = await getAdmin();
+    const comunidadeId = usuario.escopo?.tipo === 'comunidade' ? usuario.escopo.comunidadeId : null;
+    if (usuario.escopo?.tipo === 'comunidade' && !comunidadeId) throw new Error('Conta sem comunidade vinculada.');
+    let consultaOrgs = supabaseAdmin.from('comunidades').select('id, code, nome, segmento_social, tipo, municipio, uf, status').order('nome');
+    let consultaPend = supabaseAdmin.from('encaminhamentos').select('comunidade_id').neq('status', 'Concluído');
+    let consultaProjs = supabaseAdmin.from('projetos').select('id, code, nome, coordenador, comunidade_id, metas(etapas(atividades(proximo_passo, status, excluido_em)))').not('comunidade_id', 'is', null).order('code');
+    if (comunidadeId) {
+      consultaOrgs = consultaOrgs.eq('id', comunidadeId);
+      consultaPend = consultaPend.eq('comunidade_id', comunidadeId);
+      consultaProjs = consultaProjs.eq('comunidade_id', comunidadeId);
+    }
     const [orgs, pend, projs] = await Promise.all([
-      supabaseAdmin.from('comunidades').select('id, code, nome, segmento_social, tipo, municipio, uf, status').order('nome'),
-      supabaseAdmin.from('encaminhamentos').select('comunidade_id').neq('status', 'Concluído'),
-      supabaseAdmin.from('projetos').select('id, code, nome, coordenador, comunidade_id, metas(etapas(atividades(proximo_passo, status, excluido_em)))').not('comunidade_id', 'is', null).order('code'),
+      consultaOrgs, consultaPend, consultaProjs,
     ]);
     if (orgs.error) throw new Error(orgs.error.message);
     if (pend.error) throw new Error(pend.error.message);
@@ -147,7 +164,8 @@ export const listarOrganizacoes = createServerFn({ method: 'GET' })
 export const obterOrganizacao = createServerFn({ method: 'GET' })
   .validator((d: { id: string }) => d)
   .handler(async ({ data: { id } }): Promise<OrganizacaoFicha> => {
-    await exigirSessao();
+    const usuario = await exigirSessao();
+    if (usuario.escopo?.tipo === 'comunidade') exigirAcessoComunidade(usuario.escopo, id);
     const supabaseAdmin = await getAdmin();
 
     const [org, pessoas, projetos, registros, encaminhamentos, notas] = await Promise.all([
@@ -193,7 +211,8 @@ export const obterOrganizacao = createServerFn({ method: 'GET' })
 export const salvarLinkRelatorioOrg = createServerFn({ method: 'POST' })
   .validator((d: { organizacaoId: string; area: AreaRelatorioOrg; url: string }) => d)
   .handler(async ({ data }): Promise<void> => {
-    await exigirEscrita();
+    const usuario = await exigirEscrita();
+    protegerOrganizacao(usuario, data.organizacaoId);
     if (!['mapeamento', 'parecer'].includes(data.area)) throw new Error('Área de relatório inválida.');
     const url = normalizarLinkRelatorio(data.url);
     const coluna = data.area === 'mapeamento' ? 'mapeamento_relatorio_url' : 'parecer_relatorio_url';
@@ -207,7 +226,8 @@ export const salvarLinkRelatorioOrg = createServerFn({ method: 'POST' })
 export const salvarLacunasEtapas = createServerFn({ method: 'POST' })
   .validator((d: { organizacaoId: string; valor: boolean | null; anterior: boolean | null }) => d)
   .handler(async ({ data }): Promise<void> => {
-    await exigirEscrita();
+    const usuario = await exigirEscrita();
+    protegerOrganizacao(usuario, data.organizacaoId);
     if (!data.organizacaoId || ![true, false, null].includes(data.valor) || ![true, false, null].includes(data.anterior)) throw new Error('Informação de lacunas inválida.');
     const db = await getAdmin();
     let consulta = db.from('comunidades').update({ lacunas_etapas: data.valor }).eq('id', data.organizacaoId);
@@ -232,7 +252,8 @@ function linhaRegistro(d: RegistroContatoInput) {
 export const criarRegistroContato = createServerFn({ method: 'POST' })
   .validator((d: RegistroContatoInput) => d)
   .handler(async ({ data }): Promise<string> => {
-    await exigirEscrita();
+    const usuario = await exigirEscrita();
+    protegerOrganizacao(usuario, data.organizacaoId);
     const erros = validarRegistro(data);
     if (erros.length) throw new Error(juntarErros(erros));
     const supabaseAdmin = await getAdmin();
@@ -246,6 +267,7 @@ export const criarContatoComAcoes = createServerFn({ method: 'POST' })
   .validator((d: NovoAcompanhamentoInput) => d)
   .handler(async ({ data }): Promise<string> => {
     const sessao = await exigirEscrita();
+    protegerOrganizacao(sessao, data.contato.organizacaoId);
     const erros = validarRegistro(data.contato);
     if (!Array.isArray(data.acoes) || data.acoes.length > 100) throw new Error('Lista de ações inválida.');
     for (const acao of data.acoes) {
@@ -254,6 +276,7 @@ export const criarContatoComAcoes = createServerFn({ method: 'POST' })
     }
     if (erros.length) throw new Error(juntarErros(erros));
     const db = await getAdmin();
+    if (data.contexto?.projetoId) await protegerRegistro(db, sessao, 'projeto', data.contexto.projetoId);
     const acoes = [];
     for (const acao of data.acoes) {
       const linha = await linhaEncaminhamento(db, acao);
@@ -271,10 +294,12 @@ export const criarContatoComAcoes = createServerFn({ method: 'POST' })
 export const atualizarRegistroContato = createServerFn({ method: 'POST' })
   .validator((d: { registroId: string; dados: RegistroContatoInput }) => d)
   .handler(async ({ data: { registroId, dados } }): Promise<void> => {
-    await exigirEscrita();
+    const usuario = await exigirEscrita();
+    protegerOrganizacao(usuario, dados.organizacaoId);
     const erros = validarRegistro(dados);
     if (erros.length) throw new Error(juntarErros(erros));
     const supabaseAdmin = await getAdmin();
+    await protegerRegistro(supabaseAdmin, usuario, 'contato', registroId);
     // A organização não muda na edição: o registro não troca de dono, e
     // trocar quebraria a origem dos encaminhamentos que apontam para ele.
     const { comunidade_id: _org, ...campos } = linhaRegistro(dados);
@@ -293,8 +318,9 @@ export const atualizarRegistroContato = createServerFn({ method: 'POST' })
 export const excluirRegistroContato = createServerFn({ method: 'POST' })
   .validator((d: { registroId: string }) => d)
   .handler(async ({ data: { registroId } }): Promise<void> => {
-    await exigirEscrita();
+    const usuario = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerRegistro(supabaseAdmin, usuario, 'contato', registroId);
 
     const { data: anexos } = await supabaseAdmin
       .from('projeto_anexos').select('storage_path').eq('log_comunicacao_id', registroId);
@@ -361,6 +387,7 @@ export const criarEncaminhamento = createServerFn({ method: 'POST' })
   .validator((d: EncaminhamentoInput) => d)
   .handler(async ({ data }): Promise<string> => {
     const sessao = await exigirEscrita();
+    protegerOrganizacao(sessao, data.organizacaoId);
     const supabaseAdmin = await getAdmin();
     const linha = await linhaEncaminhamento(supabaseAdmin, data);
     const { data: criado, error } = await supabaseAdmin
@@ -375,7 +402,9 @@ export const atualizarEncaminhamento = createServerFn({ method: 'POST' })
   .validator((d: { encaminhamentoId: string; dados: EncaminhamentoInput }) => d)
   .handler(async ({ data: { encaminhamentoId, dados } }): Promise<void> => {
     const sessao = await exigirEscrita();
+    protegerOrganizacao(sessao, dados.organizacaoId);
     const supabaseAdmin = await getAdmin();
+    await protegerRegistro(supabaseAdmin, sessao, 'encaminhamento', encaminhamentoId);
     const { comunidade_id: _org, ...linha } = await linhaEncaminhamento(supabaseAdmin, dados);
     void _org;
     const { error } = await supabaseAdmin
@@ -388,8 +417,9 @@ export const atualizarEncaminhamento = createServerFn({ method: 'POST' })
 export const excluirEncaminhamento = createServerFn({ method: 'POST' })
   .validator((d: { encaminhamentoId: string }) => d)
   .handler(async ({ data: { encaminhamentoId } }): Promise<void> => {
-    await exigirEscrita();
+    const usuario = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerRegistro(supabaseAdmin, usuario, 'encaminhamento', encaminhamentoId);
     const { error } = await supabaseAdmin.from('encaminhamentos').delete().eq('id', encaminhamentoId);
     if (error) throw new Error(error.message);
   });
@@ -417,6 +447,7 @@ export const criarNotaOrganizacao = createServerFn({ method: 'POST' })
   .validator((d: { organizacaoId: string; conteudo: string }) => d)
   .handler(async ({ data: { organizacaoId, conteudo } }): Promise<string> => {
     const sessao = await exigirEscrita();
+    protegerOrganizacao(sessao, organizacaoId);
     validarConteudo(conteudo);
     const supabaseAdmin = await getAdmin();
     const { data, error } = await supabaseAdmin
@@ -444,6 +475,7 @@ export const salvarNotaOrganizacao = createServerFn({ method: 'POST' })
     const sessao = await exigirEscrita();
     validarConteudo(conteudo);
     const supabaseAdmin = await getAdmin();
+    await protegerRegistro(supabaseAdmin, sessao, 'notaOrganizacao', notaId);
     const { data, error } = await supabaseAdmin
       .from('organizacao_notas')
       .update({ conteudo, versao: versaoAberta + 1, atualizado_por: sessao.displayName })
@@ -458,8 +490,9 @@ export const salvarNotaOrganizacao = createServerFn({ method: 'POST' })
 export const excluirNotaOrganizacao = createServerFn({ method: 'POST' })
   .validator((d: { notaId: string }) => d)
   .handler(async ({ data: { notaId } }): Promise<void> => {
-    await exigirEscrita();
+    const usuario = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerRegistro(supabaseAdmin, usuario, 'notaOrganizacao', notaId);
     const { error } = await supabaseAdmin.from('organizacao_notas').delete().eq('id', notaId);
     if (error) throw new Error(error.message);
   });

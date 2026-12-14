@@ -7,6 +7,7 @@ import { MarcaCria } from './components/MarcaCria';
 import { useMenuLateral } from './theme/useMenuLateral';
 import { ROTA_INICIO, type RotaOrg } from './lib/navegacaoOrg';
 import { buscaDaOrganizacao, rotaDaBusca, type BuscaApp } from './lib/navegacaoApp';
+import { rotaPermitidaComunidade } from './lib/acessoComunidade';
 import { NotificationsBell, useApprovalToasts } from './components/NotificationsBell';
 import { useMentionToasts } from './mensagens/useMentionToasts';
 import { ProjectsProvider, useStore } from './store';
@@ -51,7 +52,10 @@ function AppShell() {
   // A rota da organização fica aqui porque o menu lateral também a lê.
   const busca = useSearch({ from: '/' });
   const navigate = useNavigate({ from: '/' });
+  const { user } = useAuth();
   const activeNav = busca.area ?? 'overview';
+  const comunidadeId = user?.escopo?.tipo === 'comunidade' ? user.escopo.comunidadeId : null;
+  const rotaPermitida = rotaPermitidaComunidade(user?.escopo, activeNav, busca.org);
   const rotaOrg = rotaDaBusca(busca);
   const ir = (search: BuscaApp) => { void navigate({ to: '/', search: { ...search, popup: undefined }, resetScroll: false }); };
   // Projeto sem organização vinculada (em 29/09 nenhum): abre sozinho, para
@@ -64,11 +68,13 @@ function AppShell() {
   const projetoAssistente = projetoDaNavegacao(projects, busca);
   const hojeAssistente = hojeISO();
   const detalhesAssistente = useMemo(() => projects.map(p => ({ id: p.id, detalhe: detalharProjetoLocal(p, hojeAssistente) })), [projects, hojeAssistente]);
-  const { user } = useAuth();
   const { log } = useAudit();
   const [greeting] = useState(() => greetingFor(user?.displayName ?? ''));
   useApprovalToasts();
   useMentionToasts();
+  useEffect(() => {
+    if (comunidadeId && !rotaPermitida) void navigate({ to: '/', search: { area: 'organizations', org: comunidadeId, secao: 'projeto' }, replace: true });
+  }, [comunidadeId, rotaPermitida, navigate]);
 
   useEffect(() => {
     if (!user) return;
@@ -94,6 +100,7 @@ function AppShell() {
   };
 
   const renderMain = () => {
+    if (!rotaPermitida) return <p role="status" className="p-7">Abrindo sua comunidade…</p>;
     if (activeNav === 'organizations' && projetoAvulso != null) {
       const project = getProject(projetoAvulso);
       if (project) return <ProjectView key={project.id} project={project} onBack={() => navegarOrg(ROTA_INICIO)} rotuloVoltar="Organizações"

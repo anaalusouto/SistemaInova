@@ -6,7 +6,8 @@ import {
   UserCog, Trash2, X, Pencil,
 } from 'lucide-react';
 import { usePeople, ROLE_LABEL, useAuth, PRESENCE_ACTIVE_MS, type UserRole } from '../auth/authStore';
-import { listarUsuarios, criarUsuario, atualizarUsuario, excluirUsuario, type ManagedUser } from '../usuarios.server';
+import { listarUsuarios, criarUsuario, atualizarUsuario, excluirUsuario, vincularComunidadeUsuario, type ManagedUser } from '../usuarios.server';
+import { useListaOrganizacoes } from './organizacoes/useOrganizacoes';
 import { AdminUnlockDialog } from '../auth/AdminUnlockDialog';
 import { useAudit } from '../audit/auditStore';
 import { useStore } from '../store';
@@ -723,6 +724,7 @@ const ROLE_OPTIONS: UserRole[] = ['admin', 'estagiario', 'visualizador'];
 
 function UsuariosSection() {
   const { refreshPeople } = useAuth();
+  const { data: organizacoes = [] } = useListaOrganizacoes();
   const [rows, setRows] = useState<ManagedUser[] | null>(null);
   const [unlock, setUnlock] = useState<{ login: string; senha: string } | null>(null);
   const [dialogOpen, setDialogOpen] = useState(true);
@@ -806,7 +808,7 @@ function UsuariosSection() {
                 {colunasUsuarios === 'acesso' && <><td className="px-4 py-2.5" style={{ fontSize: '0.75rem', color: 'var(--ink-4)', fontFamily: 'var(--font-mono)' }}>{r.login}</td>
                 <td className="px-4 py-2.5">
                   <select
-                    value={r.role}
+                    value={r.role} disabled={r.tipoAcesso === 'comunidade'}
                     onChange={e => run(creds => atualizarUsuario({ data: { ...creds, alvoLogin: r.login, role: e.target.value as UserRole } }), 'Papel atualizado.')}
                     className="px-2 py-1 rounded-md text-[12px]"
                     style={{ border: '1px solid var(--border)', background: 'var(--surface-0)' }}
@@ -816,11 +818,11 @@ function UsuariosSection() {
                 </td>
                 <td className="px-4 py-2.5">
                   <input
-                    type="checkbox" checked={r.adminOverride}
+                    type="checkbox" checked={r.adminOverride} disabled={r.tipoAcesso === 'comunidade'}
                     onChange={e => run(creds => atualizarUsuario({ data: { ...creds, alvoLogin: r.login, adminOverride: e.target.checked } }), 'Atualizado.')}
                   />
                 </td>
-                <td className="px-4 py-2.5"><input type="checkbox" aria-label={`Identificar ${r.displayName} como CESUPA`} checked={!!r.tagCesupa} onChange={e => run(creds => atualizarUsuario({ data: { ...creds, alvoLogin: r.login, tagCesupa: e.target.checked } }), 'Identificação atualizada.')} /></td></>}
+                <td className="px-4 py-2.5"><input type="checkbox" aria-label={`Identificar ${r.displayName} como CESUPA`} checked={!!r.tagCesupa} disabled={r.tipoAcesso === 'comunidade'} onChange={e => run(creds => atualizarUsuario({ data: { ...creds, alvoLogin: r.login, tagCesupa: e.target.checked } }), 'Identificação atualizada.')} />{r.tipoAcesso === 'comunidade' && <label className="mt-2 block text-xs">Comunidade<select className="w-full rounded border bg-card p-1" value={r.comunidadeAcessoId ?? ''} onChange={e => r.id && run(creds => vincularComunidadeUsuario({ data: { ...creds, usuarioId: r.id!, comunidadeId: e.target.value } }), 'Vínculo atualizado.')}><option value="" disabled>Selecione</option>{organizacoes.map(o => <option key={o.id} value={o.id}>{o.nome}</option>)}</select></label>}</td></>}
                 {colunasUsuarios === 'contato' && <td className="px-4 py-2.5" style={{ fontSize: '0.75rem', color: 'var(--ink-4)' }}>{r.email ?? '—'}</td>}
                 <td className="px-4 py-2.5 text-right">
                   {r.login.toLowerCase() !== unlock.login.toLowerCase() && (
@@ -849,9 +851,15 @@ function UsuariosSection() {
       {showNew && (
         <NovoUsuarioModal
           onClose={() => setShowNew(false)}
+          organizacoes={organizacoes}
           onCreate={async (data) => {
-            await run(creds => criarUsuario({ data: { ...creds, ...data } }), 'Usuário criado.');
-            setShowNew(false);
+            try {
+              await criarUsuario({ data: { actingLogin: unlock.login, actingSenha: unlock.senha, ...data } });
+              toast.success('Usuário criado.');
+              await load(unlock.login, unlock.senha);
+              refreshPeople();
+              setShowNew(false);
+            } catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível criar o usuário.'); }
           }}
         />
       )}
@@ -859,9 +867,10 @@ function UsuariosSection() {
   );
 }
 
-function NovoUsuarioModal({ onClose, onCreate }: {
+function NovoUsuarioModal({ onClose, onCreate, organizacoes }: {
   onClose: () => void;
-  onCreate: (d: { login: string; senha: string; nomeExibicao: string; role: UserRole; adminOverride?: boolean; email?: string; tagCesupa?: boolean }) => Promise<void>;
+  organizacoes: { id: string; nome: string }[];
+  onCreate: (d: { login: string; senha: string; nomeExibicao: string; role: UserRole; adminOverride?: boolean; email?: string; tagCesupa?: boolean; comunidadeAcessoId?: string }) => Promise<void>;
 }) {
   const [login, setLogin] = useState('');
   const [senha, setSenha] = useState('');
@@ -870,11 +879,14 @@ function NovoUsuarioModal({ onClose, onCreate }: {
   const [email, setEmail] = useState('');
   const [tagCesupa, setTagCesupa] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [comunitario, setComunitario] = useState(false);
+  const [comunidadeId, setComunidadeId] = useState('');
 
   const submit = async () => {
     if (!login.trim() || !senha.trim() || !nome.trim()) { toast.error('Preencha login, senha e nome.'); return; }
+    if (comunitario && !comunidadeId) { toast.error('Selecione a comunidade.'); return; }
     setSaving(true);
-    try { await onCreate({ login, senha, nomeExibicao: nome, role, email: email || undefined, tagCesupa }); }
+    try { await onCreate({ login, senha, nomeExibicao: nome, role: comunitario ? 'estagiario' : role, email: email || undefined, tagCesupa: comunitario ? false : tagCesupa, comunidadeAcessoId: comunitario ? comunidadeId : undefined }); }
     finally { setSaving(false); }
   };
 
@@ -889,9 +901,11 @@ function NovoUsuarioModal({ onClose, onCreate }: {
         <Field label="Login"><input className="ci2" value={login} onChange={e => setLogin(e.target.value)} /></Field>
         <Field label="Senha"><input className="ci2" type="password" value={senha} onChange={e => setSenha(e.target.value)} /></Field>
         <Field label="E-mail (opcional, para notificações)"><input className="ci2" type="email" value={email} onChange={e => setEmail(e.target.value)} /></Field>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={tagCesupa} onChange={e => setTagCesupa(e.target.checked)} /> Identificar como CESUPA</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={comunitario} onChange={e => setComunitario(e.target.checked)} /> Conta de comunidade</label>
+        {comunitario && <Field label="Comunidade"><select className="ci2" value={comunidadeId} onChange={e => setComunidadeId(e.target.value)}><option value="">Selecione</option>{organizacoes.map(o => <option key={o.id} value={o.id}>{o.nome}</option>)}</select></Field>}
+        {!comunitario && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={tagCesupa} onChange={e => setTagCesupa(e.target.checked)} /> Identificar como CESUPA</label>}
         <Field label="Papel">
-          <select className="ci2" value={role} onChange={e => setRole(e.target.value as UserRole)}>
+          <select className="ci2" value={comunitario ? 'estagiario' : role} disabled={comunitario} onChange={e => setRole(e.target.value as UserRole)}>
             {ROLE_OPTIONS.map(o => <option key={o} value={o}>{ROLE_LABEL[o]}</option>)}
           </select>
         </Field>

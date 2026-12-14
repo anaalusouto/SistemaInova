@@ -248,6 +248,7 @@ test('R07: proposta soma só ativos vigentes e cabeçalho mantém o mesmo total,
         const f = { validator() { return f; }, handler(h) { return args => h({ data: args?.data }); } }; return f;
       } },
       '../integrations/supabase/client.server': { supabaseAdmin: db },
+      './sessao.server': { exigirSessao: async () => ({ escopo: { tipo: 'interno' } }) },
     });
     const [p] = await api.listarProjetos();
     assert.equal(p.budgetApproved, itens.length ? totais.proposto : 999);

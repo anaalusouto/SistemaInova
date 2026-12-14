@@ -11,6 +11,7 @@ function ambiente({ consulta=false, anonimo=false, admin=false }={}) {
   new Function('require','module','exports',js)(r=>{
     if(r==='@tanstack/react-start')return{createServerFn:()=>{const f={validator(){return f},handler(h){return args=>h({data:args.data})}};return f}};
     if(r==='./sessao.server')return{exigirSessao:sessao,exigirEscrita:escrita,exigirAdmin};
+    if(r==='./acessoComunidade.server')return{exigirAcessoRecurso:async()=>{}};
     if(r.endsWith('/client.server'))return{supabaseAdmin:db};
     return require(r);
   },mod,mod.exports);

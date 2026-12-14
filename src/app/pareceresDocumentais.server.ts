@@ -1,4 +1,5 @@
 import { createServerFn } from '@tanstack/react-start';
+import { exigirAcessoComunidade } from './lib/acessoComunidade';
 import { LIMITE_DOCUMENTO, validarDestinoDocumento } from './lib/documentosRegistro';
 import { agruparPareceres, idParecerDocumento, validarArquivosParecer, type DocumentoParecerRow, type ParecerDocumental } from './lib/pareceresDocumentais';
 
@@ -8,6 +9,7 @@ async function contexto(organizacaoId: string, escrita = false) {
   const { exigirSessao, exigirEscrita } = await import('./sessao.server');
   const usuario = await (escrita ? exigirEscrita() : exigirSessao());
   validarDestinoDocumento({ area: 'parecer', organizacaoId });
+  if (usuario.escopo?.tipo === 'comunidade') exigirAcessoComunidade(usuario.escopo, organizacaoId);
   const { supabaseAdmin: db } = await import('../integrations/supabase/client.server');
   const { data: org, error } = await db.from('comunidades').select('id').eq('id', organizacaoId).maybeSingle();
   if (error || !org) throw new Error('Organização não encontrada. Reabra a tela e tente novamente.');

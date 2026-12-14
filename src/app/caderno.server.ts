@@ -1,9 +1,11 @@
 import { createServerFn } from '@tanstack/react-start';
 import { validarRespostaCaderno, type RegistroCaderno, type ValoresCaderno } from './diagnostic/cadernoCria';
+import { exigirAcessoComunidade } from './lib/acessoComunidade';
 
 async function contexto(diagnosticoId: string, organizacaoId: string, escrita = false) {
   const sessao = await import('./sessao.server');
   const autor = escrita ? await sessao.exigirEscrita() : await sessao.exigirSessao();
+  exigirAcessoComunidade(autor.escopo, organizacaoId);
   const { supabaseAdmin: db } = await import('../integrations/supabase/client.server');
   const { data, error } = await db.from('diagnosticos').select('id,status').eq('id', diagnosticoId).eq('comunidade_id', organizacaoId).maybeSingle();
   if (error || !data) throw new Error('A aplicação não pertence à organização selecionada.');

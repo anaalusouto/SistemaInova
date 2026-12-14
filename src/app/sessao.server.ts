@@ -21,6 +21,7 @@
 import { getCookie, setCookie, deleteCookie } from '@tanstack/react-start/server';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { UserRole } from './usuarios.server';
+import type { EscopoUsuario } from './lib/acessoComunidade';
 
 const COOKIE = 'inova_sessao';
 /** Duração da sessão. Renovada a cada uso autenticado (janela deslizante). */
@@ -57,6 +58,7 @@ export interface UsuarioSessao {
   displayName: string;
   role: UserRole;
   adminOverride: boolean;
+  escopo: EscopoUsuario;
 }
 
 /**
@@ -114,7 +116,7 @@ export async function usuarioAtual(): Promise<UsuarioSessao | null> {
   const supabaseAdmin = await getAdmin();
   const { data, error } = await supabaseAdmin
     .from('sessoes')
-    .select('id, expira_em, usuarios(id, login, nome_exibicao, papel, admin_override)')
+    .select('id, expira_em, usuarios(id, login, nome_exibicao, papel, admin_override, tipo_acesso, comunidade_acesso_id)')
     .eq('token_hash', hashToken(token))
     .maybeSingle();
 
@@ -127,6 +129,8 @@ export async function usuarioAtual(): Promise<UsuarioSessao | null> {
 
   const u = (data as any).usuarios;
   if (!u) return null;
+  if (u.tipo_acesso !== 'interno' && u.tipo_acesso !== 'comunidade') return null;
+  if (u.tipo_acesso === 'comunidade' && (!u.comunidade_acesso_id || u.papel !== 'estagiario' || u.admin_override)) return null;
 
   // Janela deslizante: uso recente estende a sessão, sem forçar novo login no
   // meio de um turno de trabalho.
@@ -139,6 +143,7 @@ export async function usuarioAtual(): Promise<UsuarioSessao | null> {
   return {
     id: u.id, login: u.login, displayName: u.nome_exibicao,
     role: u.papel, adminOverride: !!u.admin_override,
+    escopo: u.tipo_acesso === 'comunidade' ? { tipo: 'comunidade', comunidadeId: u.comunidade_acesso_id } : { tipo: 'interno' },
   };
 }
 

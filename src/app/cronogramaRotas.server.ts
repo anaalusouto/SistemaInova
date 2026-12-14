@@ -5,7 +5,9 @@ export interface CronogramaRotasSalvo { versao: number; dados: DadosRotas; atual
 async function banco() { return (await import('../integrations/supabase/client.server')).supabaseAdmin; }
 async function sessao(escrita = false) {
   const s = await import('./sessao.server');
-  return escrita ? s.exigirEscrita() : s.exigirSessao();
+  const usuario = await (escrita ? s.exigirEscrita() : s.exigirSessao());
+  if (usuario.escopo?.tipo === 'comunidade') throw new Error('Área disponível somente para a equipe interna.');
+  return usuario;
 }
 async function lerAtual(): Promise<CronogramaRotasSalvo | null> {
   const db = await banco();

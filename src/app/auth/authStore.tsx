@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   autenticar, verificarAdmin, listarPessoas, atualizarPreferenciasNotificacao, atualizarNomeExibicao, registrarPresenca,
   atualizarLogin, atualizarEmail, atualizarSenha, atualizarAvatar,
@@ -16,6 +17,7 @@ export interface AuthUser {
   email: string | null;
   notifEmail: boolean;
   avatarUrl: string | null;
+  escopo?: { tipo: 'interno' } | { tipo: 'comunidade'; comunidadeId: string };
 }
 
 /** Um usuário tem poderes administrativos se for admin ou estagiário com override. */
@@ -65,17 +67,20 @@ const AuthContext = createContext<Ctx | null>(null);
 const KEY = 'pp-auth-user-v2';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [remember, setRemember] = useState(false);
   const [people, setPeople] = useState<PublicUser[]>([]);
+  const versaoSessao = useRef(0);
+  const encerramentoPendente = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
     let cancelado = false;
 
     // O que está no navegador é conveniência de UI, não prova de identidade:
     // quem autoriza é o cookie httpOnly (ver sessao.server.ts). Restaura a tela
-    // rápido a partir do storage e, em seguida, reconcilia com o servidor —
+    // apenas após confirmar o cookie no servidor —
     // sem isso, um cookie expirado deixaria a interface "logada" enquanto toda
     // escrita seria recusada.
     let local: AuthUser | null = null;
@@ -85,7 +90,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const raw = window.localStorage.getItem(KEY) ?? window.sessionStorage.getItem(KEY);
       if (raw) {
         local = JSON.parse(raw) as AuthUser;
-        setUser(local);
         setRemember(!!window.localStorage.getItem(KEY));
       }
     } catch { /* ignore */ }
@@ -98,11 +102,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // Sem sessão no servidor: derruba o estado local, seja porque expirou,
           // seja porque alguém editou o storage à mão.
           if (local) setUser(null);
-        } else if (local && (local.login !== sessao.login || local.role !== sessao.role)) {
+        } else if (sessao.escopo?.tipo === 'comunidade' && !sessao.escopo.comunidadeId) {
+          setUser(null);
+        } else if (local && local.login !== sessao.login) {
+          // Dados salvos de outra conta não podem ser associados ao cookie atual.
+          queryClient.clear();
+          setUser(null);
+        } else if (local) {
           // Papel trocado pelo administrador desde o último acesso: o servidor manda.
-          setUser({ ...local, login: sessao.login, displayName: sessao.displayName, role: sessao.role, adminOverride: sessao.adminOverride });
+          setUser({ ...local, login: sessao.login, displayName: sessao.displayName, role: sessao.role, adminOverride: sessao.adminOverride, escopo: sessao.escopo?.tipo === 'comunidade' && sessao.escopo.comunidadeId ? { tipo: 'comunidade', comunidadeId: sessao.escopo.comunidadeId } : { tipo: 'interno' } });
         }
-      } catch { /* rede indisponível: mantém o estado local e deixa a escrita falhar com mensagem do servidor */ }
+      } catch { if (!cancelado) setUser(null); /* Só restaura após confirmar a sessão no servidor. */ }
       finally { if (!cancelado) setHydrated(true); }
     })();
 
@@ -110,7 +120,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshPeople = useCallback(async () => {
-    try { setPeople(await listarPessoas()); } catch { /* ignore */ }
+    const versao = versaoSessao.current;
+    try {
+      const resultado = await listarPessoas();
+      if (versao === versaoSessao.current) setPeople(resultado);
+    } catch { /* ignore */ }
   }, []);
 
   // Heartbeat de presença: avisa o servidor que este login está ativo, e recarrega
@@ -142,24 +156,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [user, remember, hydrated]);
 
   const signIn = useCallback(async (login: string, password: string, rememberMe = false) => {
+    // Aguarda o encerramento anterior para que ele não apague o cookie da nova conta.
+    await encerramentoPendente.current;
     const found = await autenticar({ data: { login, senha: password } });
     if (!found) return null;
+    versaoSessao.current++;
+    // O navegador pode ser compartilhado: dados em cache da conta anterior não
+    // devem aparecer enquanto as consultas da nova sessão são carregadas.
+    queryClient.clear();
+    setPeople([]);
     const authUser: AuthUser = {
       login: found.login, displayName: found.displayName, role: found.role, adminOverride: found.adminOverride,
-      email: found.email, notifEmail: found.notifEmail, avatarUrl: found.avatarUrl,
+      email: found.email, notifEmail: found.notifEmail, avatarUrl: found.avatarUrl, escopo: found.escopo,
     };
     setRemember(rememberMe);
     setUser(authUser);
     return authUser;
-  }, []);
+  }, [queryClient]);
 
   const signOut = useCallback(() => {
+    versaoSessao.current++;
+    queryClient.clear();
+    setPeople([]);
     setRemember(false);
     setUser(null);
     // Apaga a sessão no servidor também — limpar só o storage deixaria o cookie
     // válido para uma chamada direta à API.
-    void encerrarSessao().catch(() => { /* ignore */ });
-  }, []);
+    const encerramento = (encerramentoPendente.current ?? Promise.resolve())
+      .then(() => encerrarSessao()).catch(() => { /* ignore */ });
+    encerramentoPendente.current = encerramento;
+    void encerramento.finally(() => {
+      if (encerramentoPendente.current === encerramento) encerramentoPendente.current = null;
+    });
+  }, [queryClient]);
 
   const verifyAdmin = useCallback(async (login: string, password: string) => {
     return verificarAdmin({ data: { login, senha: password } });

@@ -3,16 +3,17 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const ts = require('typescript');
 
-function carregar({ semSessao = false, somenteLeitura = false, banco } = {}) {
+function carregar({ semSessao = false, somenteLeitura = false, banco, escopo, validarVinculo } = {}) {
   const eventos = [];
-  const sessao = async () => { if (semSessao) throw Error('Sem sessão'); return { displayName: 'Teste' }; };
-  const escrita = async () => { await sessao(); if (somenteLeitura) throw Error('Sem permissão'); return { displayName: 'Teste' }; };
+  const sessao = async () => { if (semSessao) throw Error('Sem sessão'); return { displayName: 'Teste', escopo }; };
+  const escrita = async () => { await sessao(); if (somenteLeitura) throw Error('Sem permissão'); return { displayName: 'Teste', escopo }; };
   const db = banco ?? { from() { eventos.push('banco'); throw Error('Consulta inesperada'); }, storage: { from() { eventos.push('storage'); throw Error('Storage inesperado'); } } };
   const mod = { exports: {} };
   const codigo = ts.transpileModule(fs.readFileSync('src/app/anexos.server.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   new Function('require', 'module', 'exports', codigo)(name => {
     if (name === '@tanstack/react-start') return { createServerFn: () => { const f = { validator() { return f; }, handler(h) { return args => h({ data: args?.data }); } }; return f; } };
     if (name === './sessao.server') return { exigirSessao: sessao, exigirEscrita: escrita };
+    if (name === './acessoComunidade.server') return { exigirAcessoRecurso: async () => {}, exigirRecursoDoProjeto: validarVinculo ?? (async () => {}) };
     if (name.endsWith('/client.server')) return { supabaseAdmin: db };
     return require(name);
   }, mod, mod.exports);
@@ -27,6 +28,18 @@ test('anexos recusam leitura sem sessão e gravação por perfil de consulta ant
   await assert.rejects(consulta.api.enviarAnexo({ data: {} }), /Sem permissão/);
   await assert.rejects(consulta.api.removerAnexo({ data: { anexoId: 'outro' } }), /Sem permissão/);
   assert.deepEqual(consulta.eventos, []);
+});
+
+test('anexo comunitário não é enviado se a atividade pertence a outro projeto', async () => {
+  const { api, eventos } = carregar({
+    escopo: { tipo: 'comunidade', comunidadeId: 'org-a' },
+    validarVinculo: async (_db, tipo, atividade, projeto) => {
+      assert.deepEqual([tipo, atividade, projeto], ['atividade', 'atividade-outro-projeto', 1]);
+      throw Error('O registro não pertence a este projeto.');
+    },
+  });
+  await assert.rejects(api.enviarAnexo({ data: { projetoId: 1, atividadeId: 'atividade-outro-projeto', nomeArquivo: 'a.txt', tipoMime: 'text/plain', dataUrl: 'YQ==' } }), /não pertence/);
+  assert.deepEqual(eventos, []);
 });
 
 test('falha ao registrar anexo limpa o arquivo enviado sem criar referência quebrada', async () => {

@@ -11,6 +11,7 @@ function carregar(arquivo, mocks = {}) {
   return m.exports;
 }
 const docs = carregar('src/app/lib/documentosRegistro.ts');
+const acesso = carregar('src/app/lib/acessoComunidade.ts');
 const helper = carregar('src/app/lib/pareceresDocumentais.ts', { './documentosRegistro': docs });
 const id = n => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 const row = (n, org = 1, grupo) => ({ id: id(n), area: 'parecer', comunidade_id: id(org), storage_path: grupo ? `documentos/parecer/${id(org)}/registros/${id(grupo)}/${id(n)}` : `documentos/parecer/${id(org)}/${id(n)}`, nome_arquivo: `parecer-${n}.pdf`, tipo_mime: 'application/pdf', tamanho_bytes: 10, criado_em: '2026-10-30T15:00:00Z', enviado_por: 'Equipe' });
@@ -55,16 +56,36 @@ function ambiente(op = {}) {
       return q;
     },
   };
-  const sessao = async () => { if (op.semSessao) throw new Error('Sessão expirada'); return { id:'usuario-1', displayName: 'Equipe' }; };
+  const sessao = async () => { if (op.semSessao) throw new Error('Sessão expirada'); return { id:'usuario-1', displayName: 'Equipe', escopo: op.escopo }; };
   const api = carregar('src/app/pareceresDocumentais.server.ts', {
     '@tanstack/react-start': { createServerFn: () => ({ validator: () => ({ handler: f => f }) }) },
-    './lib/documentosRegistro': docs, './lib/pareceresDocumentais': helper,
-    './sessao.server': { exigirSessao: sessao, exigirEscrita: async () => { await sessao(); if (op.readOnly) throw new Error('Sem permissão'); return { id:'usuario-1', displayName: 'Equipe' }; } },
+    './lib/documentosRegistro': docs, './lib/pareceresDocumentais': helper, './lib/acessoComunidade': acesso,
+    './sessao.server': { exigirSessao: sessao, exigirEscrita: async () => { const usuario = await sessao(); if (op.readOnly) throw new Error('Sem permissão'); return usuario; } },
     '../integrations/supabase/client.server': { supabaseAdmin: db },
   });
   return { ...api, objetos, chamadas, rows: () => rows, enviarDireto(path, tamanho, tipo) { objetos.add(path); metadados.set(path,{size:tamanho,contentType:tipo}); } };
 }
 const arquivo = nome => ({ nomeArquivo: nome, tipoMime: 'application/pdf', dataUrl: 'data:application/pdf;base64,JVBERg==' });
+
+test('pareceres e anexos recusam acesso de outra comunidade antes de consultar ou gerar URLs', async () => {
+  const a = ambiente({ escopo: { tipo: 'comunidade', comunidadeId: id(1) } });
+  await assert.rejects(a.listarPareceresDocumentais({ data: { organizacaoId: id(2) } }), /Sem permissão/);
+  await assert.rejects(a.prepararArquivosParecer({ data: { organizacaoId: id(2), arquivos: [] } }), /Sem permissão/);
+  assert.deepEqual(a.chamadas, []);
+});
+
+test('as duas comunidades recusam criação, confirmação, cancelamento e exclusão de parecer alheio', async () => {
+  for (const [propria, outra] of [[1, 2], [2, 1]]) {
+    const a = ambiente({ escopo: { tipo: 'comunidade', comunidadeId: id(propria) } });
+    const organizacaoId = id(outra);
+    await assert.rejects(a.prepararArquivosParecer({ data: { organizacaoId, arquivos: [] } }), /Sem permissão/);
+    await assert.rejects(a.concluirArquivosParecer({ data: { organizacaoId, manifesto: 'ficticio' } }), /Sem permissão/);
+    await assert.rejects(a.cancelarArquivosParecer({ data: { organizacaoId, manifesto: 'ficticio' } }), /Sem permissão/);
+    await assert.rejects(a.criarParecerDocumental({ data: { organizacaoId, arquivos: [arquivo('teste.pdf')] } }), /Sem permissão/);
+    await assert.rejects(a.excluirParecerDocumental({ data: { organizacaoId, parecerId: id(10) } }), /Sem permissão/);
+    assert.deepEqual(a.chamadas, []);
+  }
+});
 
 test('envio direto registra anexos de até 20 MB e não remove arquivos já registrados', async () => {
   const antes=process.env.SUPABASE_SERVICE_ROLE_KEY;process.env.SUPABASE_SERVICE_ROLE_KEY='chave-de-teste';

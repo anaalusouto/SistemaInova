@@ -12,6 +12,8 @@
  * — ver o cabeçalho de projetos.server.ts.
  */
 import { createServerFn } from '@tanstack/react-start';
+import { exigirAcessoRecurso, type RecursoComOrganizacao } from './acessoComunidade.server';
+import type { UsuarioSessao } from './sessao.server';
 import {
   validarDatasDaAtividade, validarPeriodoDaEtapa, validarJustificativaAtraso, validarMeta, motivoParaNaoRemoverEtapa, progressoParaStatus,
   type MetaInput, type Periodo,
@@ -31,6 +33,9 @@ async function exigirEscrita() {
   const m = await import('./sessao.server');
   return m.exigirEscrita();
 }
+async function protegerRecurso(db: unknown, usuario: UsuarioSessao, tipo: RecursoComOrganizacao, id: string | number) {
+  if (usuario.escopo?.tipo === 'comunidade') await exigirAcessoRecurso(db, usuario.escopo, tipo, id);
+}
 
 /** Erro de validação de regra de negócio — a UI mostra a lista ao usuário. */
 export class DadosInvalidos extends Error {
@@ -46,9 +51,11 @@ export class DadosInvalidos extends Error {
 export const alterarConclusaoPlano = createServerFn({ method: 'POST' })
   .validator((d: ConclusaoPlanoInput) => d)
   .handler(async ({ data }): Promise<void> => {
-    await exigirEscrita();
+    const usuario = await exigirEscrita();
     validarConclusaoInput(data);
     const supabaseAdmin = await getAdmin();
+    await protegerRecurso(supabaseAdmin, usuario, data.tipo, data.id);
+    for (const periodo of data.periodos ?? []) await protegerRecurso(supabaseAdmin, usuario, 'atividade', periodo.id);
     const { error } = await supabaseAdmin.rpc('concluir_plano_com_periodos', {
       p_tipo: data.tipo, p_id: data.id, p_concluido: data.concluido, p_periodos: data.periodos ?? [],
     });
@@ -107,8 +114,9 @@ export interface PeriodoEtapaInput {
 export const salvarPeriodoDaEtapa = createServerFn({ method: 'POST' })
   .validator((d: PeriodoEtapaInput) => d)
   .handler(async ({ data }): Promise<void> => {
-    await exigirEscrita();
+    const usuario = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerRecurso(supabaseAdmin, usuario, 'etapa', data.etapaId);
 
     if (data.nome !== undefined && (typeof data.nome !== 'string' || !data.nome.trim())) {
       throw new DadosInvalidos(['Informe o nome da etapa.']);
@@ -207,6 +215,7 @@ export const salvarMeta = createServerFn({ method: 'POST' })
     const validacao = validarMeta(data);
     if (!validacao.ok) throw new DadosInvalidos(validacao.erros);
     const supabaseAdmin = await getAdmin();
+    await protegerRecurso(supabaseAdmin, sessao, 'meta', data.metaId);
     const antes = await carregarMeta(supabaseAdmin, data.metaId);
 
     const depois = {
@@ -237,6 +246,7 @@ export const excluirMeta = createServerFn({ method: 'POST' })
   .handler(async ({ data }): Promise<void> => {
     const sessao = await exigirEscrita();
     const db = await getAdmin();
+    await protegerRecurso(db, sessao, 'meta', data.metaId);
     const { error } = await db.rpc('excluir_meta_segura', { p_meta: data.metaId, p_autor: sessao.displayName, p_papel: sessao.role });
     if (error) throw new Error(error.message);
   });
@@ -248,6 +258,7 @@ export const criarEtapaDaMeta = createServerFn({ method: 'POST' })
     const nome = data.nome.trim();
     if (!nome) throw new DadosInvalidos(['Informe o nome da etapa.']);
     const supabaseAdmin = await getAdmin();
+    await protegerRecurso(supabaseAdmin, sessao, 'meta', data.metaId);
     const meta = await carregarMeta(supabaseAdmin, data.metaId);
 
     const { data: irmas, error: erroOrdem } = await supabaseAdmin.from('etapas').select('ordem').eq('meta_id', meta.id);
@@ -273,6 +284,7 @@ export const renomearEtapa = createServerFn({ method: 'POST' })
     const nome = data.nome.trim();
     if (!nome) throw new DadosInvalidos(['Informe o nome da etapa.']);
     const supabaseAdmin = await getAdmin();
+    await protegerRecurso(supabaseAdmin, sessao, 'etapa', data.etapaId);
     const { data: etapa, error: e1 } = await supabaseAdmin
       .from('etapas').select('id, nome, meta_id').eq('id', data.etapaId).single();
     if (e1 || !etapa) throw new Error('Etapa não encontrada.');
@@ -298,6 +310,7 @@ export const excluirEtapa = createServerFn({ method: 'POST' })
   .handler(async ({ data }): Promise<void> => {
     const sessao = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerRecurso(supabaseAdmin, sessao, 'etapa', data.etapaId);
     const { data: etapa, error: e1 } = await supabaseAdmin
       .from('etapas').select('id, nome, meta_id').eq('id', data.etapaId).single();
     if (e1 || !etapa) throw new Error('Etapa não encontrada.');
@@ -401,6 +414,7 @@ export const criarAtividade = createServerFn({ method: 'POST' })
   .handler(async ({ data }): Promise<string> => {
     const sessao = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerRecurso(supabaseAdmin, sessao, 'etapa', data.etapaId);
     await validarAtividade(supabaseAdmin, data);
 
     const ordem = await proximaOrdem(supabaseAdmin, 'atividades', 'etapa_id', data.etapaId);
@@ -419,6 +433,8 @@ export const atualizarAtividade = createServerFn({ method: 'POST' })
   .handler(async ({ data: { atividadeId, dados } }): Promise<void> => {
     const sessao = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerRecurso(supabaseAdmin, sessao, 'atividade', atividadeId);
+    await protegerRecurso(supabaseAdmin, sessao, 'etapa', dados.etapaId);
     await validarAtividade(supabaseAdmin, dados);
 
     let autoriaAcao = {};
@@ -445,8 +461,9 @@ export const atualizarAtividade = createServerFn({ method: 'POST' })
 export const excluirAtividade = createServerFn({ method: 'POST' })
   .validator((d: { atividadeId: string }) => d)
   .handler(async ({ data: { atividadeId } }): Promise<void> => {
-    await exigirEscrita();
+    const usuario = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerRecurso(supabaseAdmin, usuario, 'atividade', atividadeId);
     const { error } = await supabaseAdmin
       .from('atividades')
       .update({ excluido_em: new Date().toISOString() })
@@ -464,6 +481,7 @@ export const criarTarefa = createServerFn({ method: 'POST' })
     const sessao = await exigirEscrita();
     if (!titulo.trim()) throw new DadosInvalidos(['Informe o título da tarefa.']);
     const supabaseAdmin = await getAdmin();
+    await protegerRecurso(supabaseAdmin, sessao, 'atividade', atividadeId);
     const ordem = await proximaOrdem(supabaseAdmin, 'tarefas', 'atividade_id', atividadeId);
     const { error } = await supabaseAdmin
       .from('tarefas')
@@ -474,9 +492,10 @@ export const criarTarefa = createServerFn({ method: 'POST' })
 export const renomearTarefa = createServerFn({ method: 'POST' })
   .validator((d: { tarefaId: string; titulo: string }) => d)
   .handler(async ({ data: { tarefaId, titulo } }): Promise<void> => {
-    await exigirEscrita();
+    const usuario = await exigirEscrita();
     if (!titulo.trim()) throw new DadosInvalidos(['Informe o título da tarefa.']);
     const supabaseAdmin = await getAdmin();
+    await protegerRecurso(supabaseAdmin, usuario, 'tarefa', tarefaId);
     const { error } = await supabaseAdmin
       .from('tarefas')
       .update({ titulo: titulo.trim() })
@@ -487,8 +506,9 @@ export const renomearTarefa = createServerFn({ method: 'POST' })
 export const excluirTarefa = createServerFn({ method: 'POST' })
   .validator((d: { tarefaId: string }) => d)
   .handler(async ({ data: { tarefaId } }): Promise<void> => {
-    await exigirEscrita();
+    const usuario = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerRecurso(supabaseAdmin, usuario, 'tarefa', tarefaId);
     const { error } = await supabaseAdmin.from('tarefas').delete().eq('id', tarefaId);
     if (error) throw new Error(error.message);
   });
@@ -541,6 +561,8 @@ export const criarRisco = createServerFn({ method: 'POST' })
     const sessao = await exigirEscrita();
     validarRisco(data);
     const supabaseAdmin = await getAdmin();
+    await protegerRecurso(supabaseAdmin, sessao, 'projeto', data.projetoId);
+    if (data.etapaId) await protegerRecurso(supabaseAdmin, sessao, 'etapa', data.etapaId);
 
     // meta_id é derivada da etapa, nunca informada à parte: duas fontes para o
     // mesmo vínculo acabariam discordando.
@@ -570,6 +592,9 @@ export const atualizarRisco = createServerFn({ method: 'POST' })
   .handler(async ({ data: { riscoId, dados } }): Promise<void> => {
     const sessao = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerRecurso(supabaseAdmin, sessao, 'risco', riscoId);
+    await protegerRecurso(supabaseAdmin, sessao, 'projeto', dados.projetoId);
+    if (dados.etapaId) await protegerRecurso(supabaseAdmin, sessao, 'etapa', dados.etapaId);
     const { data: risco, error: erroRisco } = await supabaseAdmin
       .from('plano_riscos').select('id, projeto_id, etapa_id, meta_id, estrategia_mitigacao').eq('id', riscoId).single();
     if (erroRisco || !risco) throw new Error('Risco não encontrado.');
@@ -602,8 +627,9 @@ export const atualizarRisco = createServerFn({ method: 'POST' })
 export const excluirRisco = createServerFn({ method: 'POST' })
   .validator((d: { riscoId: string }) => d)
   .handler(async ({ data: { riscoId } }): Promise<void> => {
-    await exigirEscrita();
+    const usuario = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerRecurso(supabaseAdmin, usuario, 'risco', riscoId);
     const { data: removido, error } = await supabaseAdmin
       .from('plano_riscos').delete().eq('id', riscoId).select('id').single();
     if (error || !removido) throw new Error(error?.message ?? 'Risco não encontrado.');
@@ -658,6 +684,8 @@ export const criarParecer = createServerFn({ method: 'POST' })
     const sessao = await exigirEscrita();
     validarParecer(data);
     const supabaseAdmin = await getAdmin();
+    await protegerRecurso(supabaseAdmin, sessao, 'projeto', data.projetoId);
+    if (data.logComunicacaoId) await protegerRecurso(supabaseAdmin, sessao, 'contato', data.logComunicacaoId);
 
     // O autor do registro é o que a pessoa digitou (pode ser quem fez a
     // visita, não quem digitou); a AUTORIA da escrita vai para a auditoria,
@@ -673,9 +701,12 @@ export const criarParecer = createServerFn({ method: 'POST' })
 export const atualizarParecer = createServerFn({ method: 'POST' })
   .validator((d: { parecerId: string; dados: ParecerInput }) => d)
   .handler(async ({ data: { parecerId, dados } }): Promise<void> => {
-    await exigirEscrita();
+    const usuario = await exigirEscrita();
     validarParecer(dados);
     const supabaseAdmin = await getAdmin();
+    await protegerRecurso(supabaseAdmin, usuario, 'parecerProjeto', parecerId);
+    await protegerRecurso(supabaseAdmin, usuario, 'projeto', dados.projetoId);
+    if (dados.logComunicacaoId) await protegerRecurso(supabaseAdmin, usuario, 'contato', dados.logComunicacaoId);
 
     const { error } = await supabaseAdmin
       .from('pareceres_tecnicos').update(linhaParecer(dados)).eq('id', parecerId);
@@ -692,8 +723,9 @@ export const atualizarParecer = createServerFn({ method: 'POST' })
 export const excluirParecer = createServerFn({ method: 'POST' })
   .validator((d: { parecerId: string }) => d)
   .handler(async ({ data: { parecerId } }): Promise<void> => {
-    await exigirEscrita();
+    const usuario = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerRecurso(supabaseAdmin, usuario, 'parecerProjeto', parecerId);
     const { error } = await supabaseAdmin.from('pareceres_tecnicos').delete().eq('id', parecerId);
     if (error) throw new Error(error.message);
   });
@@ -709,8 +741,9 @@ export const excluirParecer = createServerFn({ method: 'POST' })
 export const definirResponsavel = createServerFn({ method: 'POST' })
   .validator((d: { atividadeId: string; responsavel: string }) => d)
   .handler(async ({ data: { atividadeId, responsavel } }): Promise<void> => {
-    await exigirEscrita();
+    const usuario = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerRecurso(supabaseAdmin, usuario, 'atividade', atividadeId);
     const { error } = await supabaseAdmin
       .from('atividades')
       .update({ responsavel: vazioParaNulo(responsavel) })
@@ -726,6 +759,7 @@ export const reordenarPlano = createServerFn({ method: 'POST' })
     const { validarReordenacao } = await import('./lib/reordenacaoPlano');
     validarReordenacao(data);
     const supabaseAdmin = await getAdmin();
+    await protegerRecurso(supabaseAdmin, sessao, data.nivel === 'meta' ? 'projeto' : data.nivel === 'etapa' ? 'meta' : 'etapa', data.paiId);
     const { error } = await supabaseAdmin.rpc('reordenar_plano', {
       p_nivel: data.nivel, p_pai: String(data.paiId), p_antes: data.antes, p_ids: data.ids,
       p_autor: sessao.displayName, p_papel: sessao.role,
@@ -743,6 +777,10 @@ export const moverEtapaPlano = createServerFn({ method: 'POST' })
     const { validarMovimentoEtapa } = await import('./lib/reordenacaoPlano');
     validarMovimentoEtapa(data);
     const db = await getAdmin();
+    await protegerRecurso(db, sessao, 'projeto', data.projetoId);
+    await protegerRecurso(db, sessao, 'etapa', data.etapaId);
+    await protegerRecurso(db, sessao, 'meta', data.origemId);
+    await protegerRecurso(db, sessao, 'meta', data.destinoId);
     const { error } = await db.rpc('mover_etapa_plano', {
       p_projeto: data.projetoId, p_etapa: data.etapaId, p_origem: data.origemId, p_destino: data.destinoId,
       p_posicao: data.posicao, p_antes_origem: data.antesOrigem, p_antes_destino: data.antesDestino,

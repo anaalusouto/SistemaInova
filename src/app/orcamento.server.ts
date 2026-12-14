@@ -12,6 +12,7 @@
  * pergunta sem resposta três meses depois.
  */
 import { createServerFn } from '@tanstack/react-start';
+import { exigirAcessoRecurso } from './acessoComunidade.server';
 import {
   arredondar, exigeJustificativa, validarNota, moeda, type NotaInput,
 } from './lib/orcamento';
@@ -76,6 +77,7 @@ export const registrarExecucao = createServerFn({ method: 'POST' })
   .handler(async ({ data }): Promise<void> => {
     const sessao = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    if (sessao.escopo?.tipo === 'comunidade') await exigirAcessoRecurso(supabaseAdmin, sessao.escopo, 'itemOrcamento', data.itemId);
 
     const { data: item, error: erroLer } = await supabaseAdmin
       .from('orcamento_itens')
@@ -159,6 +161,7 @@ export const criarNota = createServerFn({ method: 'POST' })
     const erros = validarNota(data);
     if (erros.length) throw new OrcamentoInvalido(erros);
     const supabaseAdmin = await getAdmin();
+    if (sessao.escopo?.tipo === 'comunidade') await exigirAcessoRecurso(supabaseAdmin, sessao.escopo, 'projeto', data.projetoId);
     await conferirItemDaNota(supabaseAdmin, data.projetoId, data.itemId);
 
     const valor = arredondar(data.valor!);
@@ -188,6 +191,7 @@ export const atualizarNota = createServerFn({ method: 'POST' })
     const erros = validarNota(dados);
     if (erros.length) throw new OrcamentoInvalido(erros);
     const supabaseAdmin = await getAdmin();
+    if (sessao.escopo?.tipo === 'comunidade') await exigirAcessoRecurso(supabaseAdmin, sessao.escopo, 'notaOrcamento', notaId);
 
     const { data: antes, error: e1 } = await supabaseAdmin
       .from('orcamento_notas').select('projeto_id, item_id, numero, valor').eq('id', notaId).single();
@@ -229,6 +233,7 @@ export const excluirNota = createServerFn({ method: 'POST' })
   .handler(async ({ data: { notaId } }): Promise<void> => {
     const sessao = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    if (sessao.escopo?.tipo === 'comunidade') await exigirAcessoRecurso(supabaseAdmin, sessao.escopo, 'notaOrcamento', notaId);
 
     const { data: nota, error: e1 } = await supabaseAdmin
       .from('orcamento_notas').select('item_id, numero, valor, projeto_anexos(storage_path)').eq('id', notaId).single();
@@ -269,6 +274,7 @@ export const excluirItemDoPlano = createServerFn({ method: 'POST' })
   .handler(async ({ data }): Promise<string> => {
     const sessao = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    if (sessao.escopo?.tipo === 'comunidade') await exigirAcessoRecurso(supabaseAdmin, sessao.escopo, 'itemOrcamento', data.itemId);
 
     const { data: item, error: erroLer } = await supabaseAdmin
       .from('orcamento_itens')
@@ -297,6 +303,8 @@ export const excluirItemDoPlano = createServerFn({ method: 'POST' })
     if (!(data.probabilidade >= 1 && data.probabilidade <= 5)) erros.push('A probabilidade deve ficar entre 1 e 5.');
     if (!(data.impacto >= 1 && data.impacto <= 5)) erros.push('O impacto deve ficar entre 1 e 5.');
     if (erros.length) throw new OrcamentoInvalido(erros);
+
+    if (sessao.escopo?.tipo === 'comunidade') await exigirAcessoRecurso(supabaseAdmin, sessao.escopo, 'etapa', data.etapaId);
 
     const { data: etapa, error: erroEtapa } = await supabaseAdmin
       .from('etapas').select('id, meta_id, nome').eq('id', data.etapaId).single();
@@ -364,6 +372,7 @@ export const reverterExclusao = createServerFn({ method: 'POST' })
     const sessao = await exigirEscrita();
     if (!motivo.trim()) throw new OrcamentoInvalido(['Informe o motivo da reversão.']);
     const supabaseAdmin = await getAdmin();
+    if (sessao.escopo?.tipo === 'comunidade') await exigirAcessoRecurso(supabaseAdmin, sessao.escopo, 'itemOrcamento', itemId);
 
     const { data: item } = await supabaseAdmin
       .from('orcamento_itens').select('situacao, motivo_exclusao, risco_id').eq('id', itemId).single();
@@ -398,9 +407,10 @@ export const historicoDoItem = createServerFn({ method: 'POST' })
   .handler(async ({ data: { itemId } }): Promise<EventoHistorico[]> => {
     // Leitura: a SEMAS consulta o histórico como consulta o resto (seção 2).
     const m = await import('./sessao.server');
-    await m.exigirSessao();
+    const sessao = await m.exigirSessao();
 
     const supabaseAdmin = await getAdmin();
+    if (sessao.escopo?.tipo === 'comunidade') await exigirAcessoRecurso(supabaseAdmin, sessao.escopo, 'itemOrcamento', itemId);
     const { data, error } = await supabaseAdmin
       .from('orcamento_item_historico')
       .select('*')

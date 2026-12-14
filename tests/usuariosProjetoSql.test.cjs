@@ -10,7 +10,7 @@ test('tag não altera papel e vínculos preservam equipe legada e resistem à re
       CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY);
       CREATE SCHEMA storage; CREATE TABLE storage.buckets(id text PRIMARY KEY,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
       CREATE SCHEMA realtime; CREATE FUNCTION realtime.send(jsonb,text,text,boolean) RETURNS void LANGUAGE plpgsql AS $$ BEGIN RETURN; END $$;`);
-    for (const file of fs.readdirSync('supabase/migrations').filter(f => f.endsWith('.sql') && f !== migration).sort()) await db.exec(fs.readFileSync(path.join('supabase/migrations', file), 'utf8'));
+    for (const file of fs.readdirSync('supabase/migrations').filter(f => f.endsWith('.sql') && f < migration).sort()) await db.exec(fs.readFileSync(path.join('supabase/migrations', file), 'utf8'));
     await db.exec(`INSERT INTO comunidades(id,code,nome) VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','orgteste','Org');
       INSERT INTO projetos(id,code,nome,comunidade_id) OVERRIDING SYSTEM VALUE VALUES (9292,'teste-9292','Projeto','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
       INSERT INTO usuarios(id,login,senha_hash,nome_exibicao,papel) VALUES ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','conta-teste','hash','Pessoa','visualizador');

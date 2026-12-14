@@ -1,4 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
+import { exigirAcessoRecurso } from './acessoComunidade.server';
+import { exigirAcessoComunidade, type EscopoUsuario } from './lib/acessoComunidade';
 import {
   LIMITE_DOCUMENTO,
   validarDocumento,
@@ -30,9 +32,13 @@ function mapear(r: Record<string, unknown>): DocumentoRegistro {
     criadoEm: String(r.criado_em),
   };
 }
-async function destinoValido(data: DestinoDocumento) {
+async function destinoValido(data: DestinoDocumento, escopo?: EscopoUsuario) {
   validarDestinoDocumento(data);
   const db = await admin();
+  if (escopo?.tipo === 'comunidade') {
+    if (data.area === 'projeto') await exigirAcessoRecurso(db, escopo, 'projeto', data.projetoId!);
+    else exigirAcessoComunidade(escopo, data.organizacaoId);
+  }
   const { data: pai, error } = await db
     .from(data.area === "projeto" ? "projetos" : "comunidades")
     .select("id")
@@ -45,8 +51,8 @@ async function destinoValido(data: DestinoDocumento) {
 export const listarDocumentosRegistro = createServerFn({ method: "GET" })
   .validator((d: DestinoDocumento) => d)
   .handler(async ({ data }): Promise<DocumentoRegistro[]> => {
-    await sessao();
-    const db = await destinoValido(data);
+    const usuario = await sessao();
+    const db = await destinoValido(data, usuario.escopo);
     const { data: rows, error } = await db
       .from("documentos_registro")
       .select("id,nome_arquivo,tipo_mime,tamanho_bytes,criado_em")
@@ -81,7 +87,7 @@ export const enviarDocumentoRegistro = createServerFn({ method: "POST" })
       "base64",
     );
     validarDocumento(data.nomeArquivo, data.tipoMime, conteudo.byteLength);
-    const db = await destinoValido(data);
+    const db = await destinoValido(data, usuario.escopo);
     const { randomUUID } = await import("node:crypto");
     const storagePath = `documentos/${data.area}/${data.projetoId ?? data.organizacaoId}/${randomUUID()}`;
     const { error: uploadError } = await db.storage
@@ -113,14 +119,19 @@ export const enviarDocumentoRegistro = createServerFn({ method: "POST" })
 export const abrirDocumentoRegistro = createServerFn({ method: "POST" })
   .validator((d: { id: string }) => d)
   .handler(async ({ data }): Promise<{ url: string; titulo: string; mimeType: string }> => {
-    await sessao();
+    const usuario = await sessao();
     const db = await admin();
     const { data: row, error } = await db
       .from("documentos_registro")
-      .select("storage_path,nome_arquivo,tipo_mime")
+      .select("storage_path,nome_arquivo,tipo_mime,area,projeto_id,comunidade_id")
       .eq("id", data.id)
       .single();
     if (error || !row) throw new Error("Documento não encontrado.");
+    if (usuario.escopo?.tipo === 'comunidade') {
+      if (row.area === 'projeto' && row.projeto_id) await exigirAcessoRecurso(db, usuario.escopo, 'projeto', row.projeto_id);
+      else if (row.area === 'mapeamento' || row.area === 'parecer') exigirAcessoComunidade(usuario.escopo, row.comunidade_id);
+      else throw new Error('Documento sem vínculo válido.');
+    }
     const { data: signed, error: signError } = await db.storage
       .from(BUCKET)
       .createSignedUrl(row.storage_path, 600);
@@ -130,14 +141,19 @@ export const abrirDocumentoRegistro = createServerFn({ method: "POST" })
 export const excluirDocumentoRegistro = createServerFn({ method: "POST" })
   .validator((d: { id: string }) => d)
   .handler(async ({ data }): Promise<void> => {
-    await sessao(true);
+    const usuario = await sessao(true);
     const db = await admin();
     const { data: row, error } = await db
       .from("documentos_registro")
-      .select("storage_path")
+      .select("storage_path,area,projeto_id,comunidade_id")
       .eq("id", data.id)
       .single();
     if (error || !row) throw new Error("Documento não encontrado.");
+    if (usuario.escopo?.tipo === 'comunidade') {
+      if (row.area === 'projeto' && row.projeto_id) await exigirAcessoRecurso(db, usuario.escopo, 'projeto', row.projeto_id);
+      else if (row.area === 'mapeamento' || row.area === 'parecer') exigirAcessoComunidade(usuario.escopo, row.comunidade_id);
+      else throw new Error('Documento sem vínculo válido.');
+    }
     // Mantém o objeto até a referência ser removida; falha na gravação não quebra o arquivo existente.
     const { error: deleteError } = await db.from("documentos_registro").delete().eq("id", data.id);
     if (deleteError) throw new Error("Não foi possível remover o documento.");

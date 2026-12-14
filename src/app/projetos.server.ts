@@ -26,6 +26,9 @@ import { mapRegistro } from './organizacoes.server';
 import { ordenarRegistros } from './lib/organizacoes';
 import { nomeCurtoOrg } from './lib/navegacaoOrg';
 import { exigirOrganizacaoNaCriacao, validarPatchVinculo } from './lib/vinculoProjeto';
+import { exigirAcessoRecurso, exigirRecursoDoProjeto, type RecursoComOrganizacao } from './acessoComunidade.server';
+import { exigirAcessoComunidade } from './lib/acessoComunidade';
+import type { UsuarioSessao } from './sessao.server';
 
 async function getAdmin() {
   const { supabaseAdmin } = await import('../integrations/supabase/client.server');
@@ -43,6 +46,9 @@ async function exigirEscrita() {
 async function exigirAdmin() {
   const m = await import('./sessao.server');
   return m.exigirAdmin();
+}
+async function protegerProjeto(db: unknown, usuario: UsuarioSessao, tipo: RecursoComOrganizacao, id: string | number) {
+  if (usuario.escopo?.tipo === 'comunidade') await exigirAcessoRecurso(db, usuario.escopo, tipo, id);
 }
 
 const num = (v: unknown, fb = 0) => (typeof v === 'number' && !Number.isNaN(v) ? v : Number(v) || fb);
@@ -285,14 +291,20 @@ const SELECT_PROJETO = `
 `;
 
 export const listarProjetos = createServerFn({ method: 'GET' }).handler(async (): Promise<ProjectExt[]> => {
+  const usuario = await (await import('./sessao.server')).exigirSessao();
   const supabaseAdmin = await getAdmin();
-  const { data, error } = await supabaseAdmin
+  let consulta = supabaseAdmin
     .from('projetos')
     .select(SELECT_PROJETO)
     .order('id')
     .order('ordem', { referencedTable: 'metas' })
     .order('ordem', { referencedTable: 'metas.etapas' })
     .order('ordem', { referencedTable: 'metas.etapas.atividades' });
+  if (usuario.escopo?.tipo === 'comunidade') {
+    if (!usuario.escopo.comunidadeId) throw new Error('Conta sem comunidade vinculada.');
+    consulta = consulta.eq('comunidade_id', usuario.escopo.comunidadeId);
+  }
+  const { data, error } = await consulta;
   if (error) throw new Error(error.message);
   return (data ?? []).map(mapProjeto);
 });
@@ -300,8 +312,9 @@ export const listarProjetos = createServerFn({ method: 'GET' }).handler(async ()
 export const criarProjeto = createServerFn({ method: 'POST' })
   .validator((d: Partial<ProjectExt> & { team?: string[]; comunidadeId: string }) => d)
   .handler(async ({ data }): Promise<ProjectExt> => {
-    await exigirEscrita();
+    const usuario = await exigirEscrita();
     const comunidadeId = exigirOrganizacaoNaCriacao(data.comunidadeId);
+    if (usuario.escopo?.tipo === 'comunidade') exigirAcessoComunidade(usuario.escopo, comunidadeId);
     const supabaseAdmin = await getAdmin();
     // Projeto nasce dentro da organização (navegação centrada na organização):
     // o vínculo e a sigla em `org` saem do banco, não do cliente.
@@ -360,9 +373,10 @@ const PLANO_COLUMNS: Record<keyof PlanoTrabalho, string> = {
 export const atualizarProjeto = createServerFn({ method: 'POST' })
   .validator((d: { id: number; patch: Partial<ProjectExt> }) => d)
   .handler(async ({ data: { id, patch } }): Promise<void> => {
-    await exigirEscrita();
+    const usuario = await exigirEscrita();
     validarPatchVinculo(patch);
     const supabaseAdmin = await getAdmin();
+    await protegerProjeto(supabaseAdmin, usuario, 'projeto', id);
     const row: Record<string, unknown> = {};
     if (patch.name !== undefined) row.nome = patch.name;
     if (patch.segmento !== undefined) row.segmento = patch.segmento;
@@ -400,8 +414,9 @@ export const atualizarProjeto = createServerFn({ method: 'POST' })
 export const excluirProjeto = createServerFn({ method: 'POST' })
   .validator((d: { id: number }) => d)
   .handler(async ({ data: { id } }): Promise<void> => {
-    await exigirEscrita();
+    const usuario = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerProjeto(supabaseAdmin, usuario, 'projeto', id);
     const { error } = await supabaseAdmin.from('projetos').delete().eq('id', id);
     if (error) throw new Error(error.message);
   });
@@ -674,6 +689,26 @@ export const submeterEdicaoMeta = createServerFn({ method: 'POST' })
       isAdmin: sessao.role === 'admin' || sessao.adminOverride,
     };
     const supabaseAdmin = await getAdmin();
+    await protegerProjeto(supabaseAdmin, sessao, 'projeto', projectId);
+    if (sessao.escopo?.tipo === 'comunidade') {
+      const tipos: Record<string, RecursoComOrganizacao> = { meta: 'meta', etapa: 'etapa', especificacao: 'atividade', risco: 'risco', mudanca: 'mudanca', financeiro: 'itemOrcamento' };
+      const tipo = tipos[edit.entity];
+      if (!tipo) throw new Error('Tipo de operação não permitido para esta conta.');
+      if (edit.action !== 'criar') {
+        if (!edit.targetId) throw new Error('O registro da operação é obrigatório.');
+        await exigirRecursoDoProjeto(supabaseAdmin, tipo, edit.targetId, projectId);
+      } else if (edit.entity === 'etapa' || edit.entity === 'especificacao') {
+        if (!edit.parentId) throw new Error('O registro superior é obrigatório.');
+        await exigirRecursoDoProjeto(supabaseAdmin, edit.entity === 'etapa' ? 'meta' : 'etapa', edit.parentId, projectId);
+      }
+      if (edit.entity === 'risco' || edit.entity === 'mudanca') {
+        const metaId = edit.action === 'criar' ? (edit.payload as Record<string, unknown> | undefined)?.goalId : edit.field === 'meta' ? edit.to : null;
+        if (metaId) {
+          if (typeof metaId !== 'string') throw new Error('Meta inválida.');
+          await exigirRecursoDoProjeto(supabaseAdmin, 'meta', metaId, projectId);
+        }
+      }
+    }
     if (!author.isAdmin) {
       const { error } = await supabaseAdmin.from('aprovacoes_pendentes').insert({
         projeto_id: projectId, entidade: edit.entity, acao: edit.action, target_id: edit.targetId ?? null,
@@ -684,7 +719,7 @@ export const submeterEdicaoMeta = createServerFn({ method: 'POST' })
       if (error) throw new Error(error.message);
       try {
         const { data: proj } = await supabaseAdmin.from('projetos').select('nome').eq('id', projectId).single();
-        const { avisarNovaSolicitacao } = await import('./usuarios.server');
+        const { avisarNovaSolicitacao } = await import('./emailNotificacoes.server');
         await avisarNovaSolicitacao({ data: { autorNome: author.name, projetoNome: proj?.nome ?? '—', resumo: resumoOp(edit) } });
       } catch (e) { console.error('[email] falha ao avisar admins:', e); }
       return 'pendente';
@@ -726,7 +761,7 @@ export const aprovarEdicaoMeta = createServerFn({ method: 'POST' })
     if (updError) throw new Error(updError.message);
     try {
       const { data: proj } = await supabaseAdmin.from('projetos').select('nome').eq('id', projectId).single();
-      const { avisarSolicitacaoDecidida } = await import('./usuarios.server');
+      const { avisarSolicitacaoDecidida } = await import('./emailNotificacoes.server');
       await avisarSolicitacaoDecidida({ data: { autorNome: req.autor, aprovado: true, projetoNome: proj?.nome ?? '—', resumo: resumoOp(edit), revisadoPor: adminName } });
     } catch (e) { console.error('[email] falha ao avisar autor:', e); }
   });
@@ -746,7 +781,7 @@ export const rejeitarEdicaoMeta = createServerFn({ method: 'POST' })
         from: req.de_valor ?? undefined, to: req.para_valor ?? undefined,
       };
       const { data: proj } = await supabaseAdmin.from('projetos').select('nome').eq('id', req.projeto_id).single();
-      const { avisarSolicitacaoDecidida } = await import('./usuarios.server');
+      const { avisarSolicitacaoDecidida } = await import('./emailNotificacoes.server');
       await avisarSolicitacaoDecidida({ data: { autorNome: req.autor, aprovado: false, projetoNome: proj?.nome ?? '—', resumo: resumoOp(edit), revisadoPor: adminName } });
     } catch (e) { console.error('[email] falha ao avisar autor:', e); }
   });
@@ -760,6 +795,8 @@ export const addRisco = createServerFn({ method: 'POST' })
   .handler(async ({ data: { projectId, risco } }): Promise<void> => {
     const sessao = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerProjeto(supabaseAdmin, sessao, 'projeto', projectId);
+    if (risco.goalId) await protegerProjeto(supabaseAdmin, sessao, 'meta', risco.goalId);
     const { error } = await supabaseAdmin.from('plano_riscos').insert({
       criado_por: sessao.displayName, criado_por_login: sessao.login,
       resposta_criada_por: sessao.displayName, resposta_criada_por_login: sessao.login,
@@ -773,8 +810,9 @@ export const addRisco = createServerFn({ method: 'POST' })
 export const deleteRisco = createServerFn({ method: 'POST' })
   .validator((d: { riskId: string }) => d)
   .handler(async ({ data: { riskId } }): Promise<void> => {
-    await exigirEscrita();
+    const sessao = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerProjeto(supabaseAdmin, sessao, 'risco', riskId);
     const { error } = await supabaseAdmin.from('plano_riscos').delete().eq('id', riskId);
     if (error) throw new Error(error.message);
   });
@@ -782,8 +820,10 @@ export const deleteRisco = createServerFn({ method: 'POST' })
 export const addMudanca = createServerFn({ method: 'POST' })
   .validator((d: { projectId: number; mudanca: Omit<Change, 'id'> }) => d)
   .handler(async ({ data: { projectId, mudanca } }): Promise<void> => {
-    await exigirEscrita();
+    const sessao = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerProjeto(supabaseAdmin, sessao, 'projeto', projectId);
+    if (mudanca.goalId) await protegerProjeto(supabaseAdmin, sessao, 'meta', mudanca.goalId);
     const { error } = await supabaseAdmin.from('mudancas').insert({
       projeto_id: projectId, meta_id: mudanca.goalId ?? null, descricao: mudanca.description, tipo: mudanca.type,
       data: mudanca.date, justificativa: mudanca.justification, aprovacao: mudanca.approval,
@@ -795,8 +835,9 @@ export const addMudanca = createServerFn({ method: 'POST' })
 export const updateMudancaAprovacao = createServerFn({ method: 'POST' })
   .validator((d: { changeId: string; approval: Change['approval'] }) => d)
   .handler(async ({ data: { changeId, approval } }): Promise<void> => {
-    await exigirEscrita();
+    const sessao = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerProjeto(supabaseAdmin, sessao, 'mudanca', changeId);
     const { error } = await supabaseAdmin.from('mudancas').update({ aprovacao: approval }).eq('id', changeId);
     if (error) throw new Error(error.message);
   });
@@ -804,8 +845,9 @@ export const updateMudancaAprovacao = createServerFn({ method: 'POST' })
 export const deleteMudanca = createServerFn({ method: 'POST' })
   .validator((d: { changeId: string }) => d)
   .handler(async ({ data: { changeId } }): Promise<void> => {
-    await exigirEscrita();
+    const sessao = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerProjeto(supabaseAdmin, sessao, 'mudanca', changeId);
     const { error } = await supabaseAdmin.from('mudancas').delete().eq('id', changeId);
     if (error) throw new Error(error.message);
   });
@@ -813,8 +855,9 @@ export const deleteMudanca = createServerFn({ method: 'POST' })
 export const addFinanceiro = createServerFn({ method: 'POST' })
   .validator((d: { projectId: number; item: Omit<FinancialItem, 'id'> }) => d)
   .handler(async ({ data: { projectId, item } }): Promise<void> => {
-    await exigirEscrita();
+    const sessao = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerProjeto(supabaseAdmin, sessao, 'projeto', projectId);
     const { error } = await supabaseAdmin.from('orcamento_itens').insert({
       projeto_id: projectId, meta_texto: item.meta, categoria: item.category, item: item.item, qtd: item.qtd,
       unidade: item.unidade, qtd_unidades: item.qtdUnidades, valor_unitario: item.valorUnitario,
@@ -828,8 +871,9 @@ export const addFinanceiro = createServerFn({ method: 'POST' })
 export const updateFinanceiroExecutado = createServerFn({ method: 'POST' })
   .validator((d: { itemId: string; executedValue: number; date?: string; supplier?: string; document?: string }) => d)
   .handler(async ({ data: { itemId, executedValue, date, supplier, document } }): Promise<void> => {
-    await exigirEscrita();
+    const sessao = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerProjeto(supabaseAdmin, sessao, 'itemOrcamento', itemId);
     const patch: Record<string, unknown> = { valor_executado: executedValue };
     if (date !== undefined) patch.data = date;
     if (supplier !== undefined) patch.fornecedor = supplier;
@@ -841,8 +885,9 @@ export const updateFinanceiroExecutado = createServerFn({ method: 'POST' })
 export const deleteFinanceiro = createServerFn({ method: 'POST' })
   .validator((d: { itemId: string }) => d)
   .handler(async ({ data: { itemId } }): Promise<void> => {
-    await exigirEscrita();
+    const sessao = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerProjeto(supabaseAdmin, sessao, 'itemOrcamento', itemId);
     const { error } = await supabaseAdmin.from('orcamento_itens').delete().eq('id', itemId);
     if (error) throw new Error(error.message);
   });
@@ -850,8 +895,9 @@ export const deleteFinanceiro = createServerFn({ method: 'POST' })
 export const addContrapartida = createServerFn({ method: 'POST' })
   .validator((d: { projectId: number; item: Omit<ContrapartidaItem, 'id'> }) => d)
   .handler(async ({ data: { projectId, item } }): Promise<void> => {
-    await exigirEscrita();
+    const sessao = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerProjeto(supabaseAdmin, sessao, 'projeto', projectId);
     const { error } = await supabaseAdmin.from('orcamento_contrapartidas').insert({
       projeto_id: projectId, meta_texto: item.meta, descricao: item.descricao, tipo: item.tipo,
       quantidade: item.quantidade, unidade: item.unidade, valor_unitario: item.valorUnitario,
@@ -862,8 +908,9 @@ export const addContrapartida = createServerFn({ method: 'POST' })
 export const deleteContrapartida = createServerFn({ method: 'POST' })
   .validator((d: { itemId: string }) => d)
   .handler(async ({ data: { itemId } }): Promise<void> => {
-    await exigirEscrita();
+    const sessao = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerProjeto(supabaseAdmin, sessao, 'contrapartida', itemId);
     const { error } = await supabaseAdmin.from('orcamento_contrapartidas').delete().eq('id', itemId);
     if (error) throw new Error(error.message);
   });
@@ -871,8 +918,9 @@ export const deleteContrapartida = createServerFn({ method: 'POST' })
 export const addEvidencia = createServerFn({ method: 'POST' })
   .validator((d: { projectId: number; evidencia: Omit<Evidence, 'id'> }) => d)
   .handler(async ({ data: { projectId, evidencia } }): Promise<void> => {
-    await exigirEscrita();
+    const sessao = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerProjeto(supabaseAdmin, sessao, 'projeto', projectId);
     const { error } = await supabaseAdmin.from('evidencias').insert({
       projeto_id: projectId, nome: evidencia.name, tipo: evidencia.type,
       atividade_relacionada: evidencia.relatedActivity || null, data_upload: evidencia.uploadDate || null, tamanho: evidencia.size || null,
@@ -883,8 +931,9 @@ export const addEvidencia = createServerFn({ method: 'POST' })
 export const deleteEvidencia = createServerFn({ method: 'POST' })
   .validator((d: { evidenciaId: string }) => d)
   .handler(async ({ data: { evidenciaId } }): Promise<void> => {
-    await exigirEscrita();
+    const sessao = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerProjeto(supabaseAdmin, sessao, 'evidencia', evidenciaId);
     const { error } = await supabaseAdmin.from('evidencias').delete().eq('id', evidenciaId);
     if (error) throw new Error(error.message);
   });
@@ -892,8 +941,9 @@ export const deleteEvidencia = createServerFn({ method: 'POST' })
 export const updateAtividadeStatus = createServerFn({ method: 'POST' })
   .validator((d: { activityId: string; status: ActivityStatus; progress?: number }) => d)
   .handler(async ({ data: { activityId, status, progress } }): Promise<void> => {
-    await exigirEscrita();
+    const sessao = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerProjeto(supabaseAdmin, sessao, 'atividade', activityId);
     // O progresso recebido é normalizado contra o status (RN-009): 'Concluído
     // com 50%' seria recusado pela constraint, e silenciar o erro esconderia
     // uma incoerência real do cliente.
@@ -908,8 +958,9 @@ export const updateAtividadeStatus = createServerFn({ method: 'POST' })
 export const addAporte = createServerFn({ method: 'POST' })
   .validator((d: { projectId: number; aporte: Omit<Aporte, 'id'> }) => d)
   .handler(async ({ data: { projectId, aporte } }): Promise<void> => {
-    await exigirEscrita();
+    const sessao = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerProjeto(supabaseAdmin, sessao, 'projeto', projectId);
     const { error } = await supabaseAdmin.from('aportes').insert({
       projeto_id: projectId, data: aporte.data, tipo: aporte.tipo, origem: aporte.origem || null,
       descricao: aporte.descricao || null, valor: aporte.valor, registrado_por: aporte.registradoPor ?? null,
@@ -920,8 +971,9 @@ export const addAporte = createServerFn({ method: 'POST' })
 export const deleteAporte = createServerFn({ method: 'POST' })
   .validator((d: { aporteId: string }) => d)
   .handler(async ({ data: { aporteId } }): Promise<void> => {
-    await exigirEscrita();
+    const sessao = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerProjeto(supabaseAdmin, sessao, 'aporte', aporteId);
     const { error } = await supabaseAdmin.from('aportes').delete().eq('id', aporteId);
     if (error) throw new Error(error.message);
   });
@@ -929,8 +981,9 @@ export const deleteAporte = createServerFn({ method: 'POST' })
 export const addContato = createServerFn({ method: 'POST' })
   .validator((d: { projectId: number; contato: Omit<Contact, 'id'> }) => d)
   .handler(async ({ data: { projectId, contato } }): Promise<void> => {
-    await exigirEscrita();
+    const sessao = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerProjeto(supabaseAdmin, sessao, 'projeto', projectId);
     const { error } = await supabaseAdmin.from('contatos').insert({
       projeto_id: projectId, nome: contato.name, cargo: contato.role || null, organizacao: contato.org || null,
       telefone: contato.phone || null, email: contato.email || null, notas: contato.notes || null,
@@ -941,8 +994,9 @@ export const addContato = createServerFn({ method: 'POST' })
 export const updateContato = createServerFn({ method: 'POST' })
   .validator((d: { contatoId: string; patch: Partial<Contact> }) => d)
   .handler(async ({ data: { contatoId, patch } }): Promise<void> => {
-    await exigirEscrita();
+    const sessao = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerProjeto(supabaseAdmin, sessao, 'contatoProjeto', contatoId);
     const row: Record<string, unknown> = {};
     if (patch.name !== undefined) row.nome = patch.name;
     if (patch.role !== undefined) row.cargo = patch.role;
@@ -957,8 +1011,9 @@ export const updateContato = createServerFn({ method: 'POST' })
 export const deleteContato = createServerFn({ method: 'POST' })
   .validator((d: { contatoId: string }) => d)
   .handler(async ({ data: { contatoId } }): Promise<void> => {
-    await exigirEscrita();
+    const sessao = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
+    await protegerProjeto(supabaseAdmin, sessao, 'contatoProjeto', contatoId);
     const { error } = await supabaseAdmin.from('contatos').delete().eq('id', contatoId);
     if (error) throw new Error(error.message);
   });
