@@ -13,7 +13,7 @@ import { useAuth, usePeople } from '../../auth/authStore';
 import { useAudit } from '../../audit/auditStore';
 import { formatDateOnly } from '../../lib/dateOnly';
 import {
-  MEIOS_CONTATO, NAO_INFORMADO, INSTITUICOES_ACOMPANHAMENTO, validarRegistro,
+  MEIOS_CONTATO, NAO_INFORMADO, INSTITUICOES_ACOMPANHAMENTO, EXECUTORES_ACOMPANHAMENTO, validarRegistro,
   type OrganizacaoFicha, type RegistroContato, type RegistroContatoInput, type EncaminhamentoInput,
 } from '../../lib/organizacoes';
 import { CampoAnexo, abrirAnexo } from '../plano/CampoAnexo';
@@ -329,7 +329,7 @@ function FormularioRegistro({
           {(['executor', 'suporte'] as const).map(campo => <Campo key={campo} rotulo={campo === 'executor' ? 'Executor' : 'Suporte'}>
             <select aria-label={campo === 'executor' ? 'Executor' : 'Suporte'} className="w-full rounded-lg border bg-card px-2.5 py-1.5 text-sm" value={form[campo] ?? ''} onChange={e => alterar(campo, e.target.value as Form[typeof campo])}>
               <option value="">Não informado</option>
-              {INSTITUICOES_ACOMPANHAMENTO.map(instituicao => <option key={instituicao} value={instituicao}>{instituicao}</option>)}
+              {(campo === 'executor' ? EXECUTORES_ACOMPANHAMENTO : INSTITUICOES_ACOMPANHAMENTO).map(instituicao => <option key={instituicao} value={instituicao}>{instituicao}</option>)}
             </select>
           </Campo>)}
         </div>
@@ -357,7 +357,7 @@ function FormularioRegistro({
               const pessoa = pessoas.find(p => p.id === e.target.value);
               aoMudarAcoes(acoes.map((a, n) => n === i ? { ...a, responsavelUsuarioId: pessoa?.id ?? null, responsavel: pessoa?.name ?? '' } : a));
             }}><option value="">Não informado</option>{pessoas.filter(p => p.id).map(p => <option key={p.id} value={p.id}>{p.name} ({p.login})</option>)}</select></Campo>
-            {(['executor', 'suporte'] as const).map(campo => <Campo key={campo} rotulo={campo === 'executor' ? 'Executor' : 'Suporte'}><select aria-label={`${campo === 'executor' ? 'Executor' : 'Suporte'} da ação ${i + 1}`} className="w-full rounded border bg-card p-2 text-sm" value={acao[campo] ?? ''} onChange={e => aoMudarAcoes(acoes.map((a, n) => n === i ? { ...a, [campo]: e.target.value as EncaminhamentoInput[typeof campo] } : a))}><option value="">Não informado</option>{INSTITUICOES_ACOMPANHAMENTO.map(instituicao => <option key={instituicao} value={instituicao}>{instituicao}</option>)}</select></Campo>)}
+            {(['executor', 'suporte'] as const).map(campo => <Campo key={campo} rotulo={campo === 'executor' ? 'Executor' : 'Suporte'}><select aria-label={`${campo === 'executor' ? 'Executor' : 'Suporte'} da ação ${i + 1}`} className="w-full rounded border bg-card p-2 text-sm" value={acao[campo] ?? ''} onChange={e => aoMudarAcoes(acoes.map((a, n) => n === i ? { ...a, [campo]: e.target.value as EncaminhamentoInput[typeof campo] } : a))}><option value="">Não informado</option>{(campo === 'executor' ? EXECUTORES_ACOMPANHAMENTO : INSTITUICOES_ACOMPANHAMENTO).map(instituicao => <option key={instituicao} value={instituicao}>{instituicao}</option>)}</select></Campo>)}
             <button type="button" className="rounded p-2 text-destructive hover:bg-accent" aria-label={`Remover ação ${i + 1}`} onClick={() => aoMudarAcoes(acoes.filter((_, n) => n !== i))}><Trash2 size={15} /></button>
           </div>)}
           <button type="button" className="text-sm underline" onClick={() => aoMudarAcoes([...acoes, { organizacaoId: form.organizacaoId, descricao: '', responsavel: '', dataInicio: null, dataFim: null, status: 'A iniciar', origem: null }])}>Adicionar encaminhamento</button>

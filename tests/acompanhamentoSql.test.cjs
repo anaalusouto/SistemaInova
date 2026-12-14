@@ -15,7 +15,7 @@ test('contato e ações são atômicos, idempotentes e vinculados ao projeto cor
       CREATE SCHEMA realtime; CREATE FUNCTION realtime.send(jsonb,text,text,boolean) RETURNS void LANGUAGE plpgsql AS $$ BEGIN RETURN; END $$;`);
     // A migração de identificação depende da função criada abaixo e tem sua
     // sequência completa e reaplicação verificadas nos testes próprios.
-    for (const file of fs.readdirSync('supabase/migrations').filter(f => f.endsWith('.sql') && f !== migration && !f.endsWith('_identificacao_acompanhamento.sql') && !f.endsWith('_identificacao_encaminhamentos.sql')).sort()) await db.exec(fs.readFileSync(path.join('supabase/migrations', file), 'utf8'));
+    for (const file of fs.readdirSync('supabase/migrations').filter(f => f.endsWith('.sql') && f !== migration && !f.endsWith('_identificacao_acompanhamento.sql') && !f.endsWith('_identificacao_encaminhamentos.sql') && !f.endsWith('_comunidade_executor.sql')).sort()) await db.exec(fs.readFileSync(path.join('supabase/migrations', file), 'utf8'));
     await db.exec(`INSERT INTO comunidades(id,code,nome) VALUES ('${org}','a','A'),('${outra}','b','B');
       INSERT INTO projetos(id,code,nome,comunidade_id) OVERRIDING SYSTEM VALUE VALUES (9191,'teste-9191','Projeto','${org}');
       INSERT INTO metas(id,projeto_id,nome) VALUES ('${meta}',9191,'Meta');

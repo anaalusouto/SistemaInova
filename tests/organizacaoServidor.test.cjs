@@ -219,6 +219,8 @@ test('encaminhamento grava identificações e rejeita instituições inválidas'
   const insercao = a.escritas.find(e => e.tabela === 'encaminhamentos' && e.acao === 'insert');
   assert.equal(insercao.dados.executor, 'FAS');
   assert.equal(insercao.dados.suporte, 'SEMAS');
+  await api.criarEncaminhamento({ data: { ...dados, executor: 'Comunidade' } });
+  assert.equal(a.escritas.at(-1).dados.executor, 'Comunidade');
   await assert.rejects(api.criarEncaminhamento({ data: { ...dados, executor: 'Outra' } }), /Executor inválido/);
   await assert.rejects(api.criarEncaminhamento({ data: { ...dados, suporte: 'Outra' } }), /Suporte inválido/);
 });

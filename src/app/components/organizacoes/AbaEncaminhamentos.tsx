@@ -15,7 +15,7 @@ import { useAuth, usePeople } from '../../auth/authStore';
 import { useAudit } from '../../audit/auditStore';
 import { formatDateOnly } from '../../lib/dateOnly';
 import {
-  STATUS_ENCAMINHAMENTO, INSTITUICOES_ACOMPANHAMENTO, rotuloRegistro, validarEncaminhamento,
+  STATUS_ENCAMINHAMENTO, INSTITUICOES_ACOMPANHAMENTO, EXECUTORES_ACOMPANHAMENTO, rotuloRegistro, validarEncaminhamento,
   type OrganizacaoFicha, type Encaminhamento, type EncaminhamentoInput,
 } from '../../lib/organizacoes';
 import { Campo, Texto, AreaTexto, Data, Selecao, Erros, Acoes, ConfirmarExclusao } from '../plano/camposFormulario';
@@ -244,7 +244,7 @@ export function FormularioEncaminhamento({
           {(['executor', 'suporte'] as const).map(campo => <Campo key={campo} rotulo={campo === 'executor' ? 'Executor' : 'Suporte'}>
             <select aria-label={campo === 'executor' ? 'Executor' : 'Suporte'} className="w-full border rounded-lg px-2.5 py-1.5" style={baseInput} value={form[campo] ?? ''} onChange={e => alterar(campo, e.target.value as Form[typeof campo])}>
               <option value="">Não informado</option>
-              {INSTITUICOES_ACOMPANHAMENTO.map(instituicao => <option key={instituicao} value={instituicao}>{instituicao}</option>)}
+              {(campo === 'executor' ? EXECUTORES_ACOMPANHAMENTO : INSTITUICOES_ACOMPANHAMENTO).map(instituicao => <option key={instituicao} value={instituicao}>{instituicao}</option>)}
             </select>
           </Campo>)}
           <Campo rotulo="Status" obrigatorio>

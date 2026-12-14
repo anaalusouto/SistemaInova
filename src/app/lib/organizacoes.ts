@@ -133,14 +133,16 @@ export interface AnexoRegistro {
 
 /** Registro de contato (RC-03). */
 export const INSTITUICOES_ACOMPANHAMENTO = ['FAS', 'CESUPA', 'FUNBIO', 'SEMAS'] as const;
+export const EXECUTORES_ACOMPANHAMENTO = [...INSTITUICOES_ACOMPANHAMENTO, 'Comunidade'] as const;
 export type InstituicaoAcompanhamento = typeof INSTITUICOES_ACOMPANHAMENTO[number];
+export type ExecutorAcompanhamento = typeof EXECUTORES_ACOMPANHAMENTO[number];
 
 export interface RegistroContato {
   id: string;
   data: string;               // AAAA-MM-DD
   hora: string | null;        // HH:MM
   participantes: string[];
-  executor?: InstituicaoAcompanhamento | null;
+  executor?: ExecutorAcompanhamento | null;
   suporte?: InstituicaoAcompanhamento | null;
   /** Null só em registro anterior ao RC-03, que não tinha assunto. */
   assunto: string | null;
@@ -165,7 +167,7 @@ export type ClassificacaoOrigemEncaminhamento = 'Plano de trabalho' | 'Riscos' |
 
 /** Encaminhamento (RC-04). */
 export interface Encaminhamento {
-  executor?: InstituicaoAcompanhamento | null;
+  executor?: ExecutorAcompanhamento | null;
   suporte?: InstituicaoAcompanhamento | null;
   id: string;
   descricao: string;
@@ -263,7 +265,7 @@ export function ordenarEncaminhamentos(lista: Encaminhamento[]): Encaminhamento[
 // ---------------------------------------------------------------------------
 
 export interface RegistroContatoInput {
-  executor?: InstituicaoAcompanhamento | '';
+  executor?: ExecutorAcompanhamento | '';
   suporte?: InstituicaoAcompanhamento | '';
   organizacaoId: string;
   data: string;
@@ -283,7 +285,7 @@ export interface NovoAcompanhamentoInput {
 
 export function validarRegistro(d: RegistroContatoInput): string[] {
   const erros: string[] = [];
-  if (d.executor && !(INSTITUICOES_ACOMPANHAMENTO as readonly string[]).includes(d.executor)) erros.push('Executor inválido.');
+  if (d.executor && !(EXECUTORES_ACOMPANHAMENTO as readonly string[]).includes(d.executor)) erros.push('Executor inválido.');
   if (d.suporte && !(INSTITUICOES_ACOMPANHAMENTO as readonly string[]).includes(d.suporte)) erros.push('Suporte inválido.');
   if (!d.data) erros.push('Informe a data.');
   if (!d.participantes.some(p => p.trim())) erros.push('Informe ao menos um participante.');
@@ -294,7 +296,7 @@ export function validarRegistro(d: RegistroContatoInput): string[] {
 }
 
 export interface EncaminhamentoInput {
-  executor?: InstituicaoAcompanhamento | '';
+  executor?: ExecutorAcompanhamento | '';
   suporte?: InstituicaoAcompanhamento | '';
   organizacaoId: string;
   descricao: string;
@@ -309,7 +311,7 @@ export interface EncaminhamentoInput {
 
 export function validarEncaminhamento(d: EncaminhamentoInput): string[] {
   const erros: string[] = [];
-  if (d.executor && !(INSTITUICOES_ACOMPANHAMENTO as readonly string[]).includes(d.executor)) erros.push('Executor inválido.');
+  if (d.executor && !(EXECUTORES_ACOMPANHAMENTO as readonly string[]).includes(d.executor)) erros.push('Executor inválido.');
   if (d.suporte && !(INSTITUICOES_ACOMPANHAMENTO as readonly string[]).includes(d.suporte)) erros.push('Suporte inválido.');
   if (d.classificacaoOrigem && !['Plano de trabalho', 'Riscos', 'Outros'].includes(d.classificacaoOrigem)) erros.push('Classificação de origem inválida.');
   if (!d.descricao.trim()) erros.push('Informe a descrição.');

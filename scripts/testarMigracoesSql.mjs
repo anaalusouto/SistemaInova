@@ -16,6 +16,7 @@ try {
     CREATE FUNCTION realtime.send(jsonb,text,text,boolean) RETURNS void LANGUAGE plpgsql AS $$ BEGIN RETURN; END $$;`);
   const arquivos = (await readdir('supabase/migrations')).filter(n=>n.endsWith('.sql')).sort();
   for (const arquivo of arquivos) {
+    if (arquivo.endsWith('_comunidade_executor.sql')) continue;
     if (arquivo.endsWith('_classificacao_origem_encaminhamentos.sql')) await db.exec(`INSERT INTO public.encaminhamentos(comunidade_id,descricao,origem_texto) VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Registro anterior','Vínculo anterior')`);
     if (arquivo.endsWith('_riscos_encaminhamentos.sql')) await db.exec(`
       INSERT INTO public.comunidades(id,code,nome) VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','teste-risco','Organização teste');
@@ -40,6 +41,16 @@ try {
   await db.exec("SELECT public.criar_contato_acompanhamento('99999999-9999-4999-8999-999999999999','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',NULL,NULL,NULL,'{\"data\":\"2026-12-14\",\"participantes\":[\"Teste\"],\"assunto\":\"Teste\",\"resumo\":\"Resumo\"}'::jsonb,'[{\"descricao\":\"Acao teste\",\"status\":\"A iniciar\",\"executor\":\"FUNBIO\",\"suporte\":\"SEMAS\"}]'::jsonb,'Teste')");
   assert.deepEqual((await db.query("SELECT executor,suporte FROM public.encaminhamentos WHERE descricao='Acao teste'")).rows[0], {executor:'FUNBIO',suporte:'SEMAS'});
   await db.exec("DELETE FROM public.encaminhamentos WHERE descricao='Acao teste'");
+  const comunidadeExecutor = await readFile('supabase/migrations/20261214132415_comunidade_executor.sql','utf8');
+  await db.exec(comunidadeExecutor);
+  await db.exec("ALTER TABLE public.logs_comunicacao DROP CONSTRAINT logs_comunicacao_executor_check; ALTER TABLE public.logs_comunicacao ADD CONSTRAINT logs_comunicacao_executor_check CHECK (executor IS NULL OR executor IN ('FAS','CESUPA','FUNBIO','SEMAS'))");
+  await db.exec(comunidadeExecutor);
+  await db.exec("UPDATE public.encaminhamentos SET executor='Comunidade' WHERE descricao='Registro anterior'");
+  await db.exec(comunidadeExecutor);
+  assert.equal((await db.query("SELECT executor FROM public.encaminhamentos WHERE descricao='Registro anterior'")).rows[0].executor, 'Comunidade');
+  await assert.rejects(db.exec("UPDATE public.encaminhamentos SET suporte='Comunidade' WHERE descricao='Registro anterior'"));
+  await db.exec("INSERT INTO public.logs_comunicacao(comunidade_id,data,participantes,assunto,resumo,executor) VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','2026-12-14',ARRAY['Teste'],'Teste','Resumo','Comunidade')");
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM public.logs_comunicacao WHERE executor='Comunidade'")).rows[0].n, 1);
   const legado = (await db.query("SELECT descricao,origem_texto,classificacao_origem FROM public.encaminhamentos WHERE descricao='Registro anterior'")).rows[0];
   assert.deepEqual(legado, {descricao:'Registro anterior',origem_texto:'Vínculo anterior',classificacao_origem:null});
   await db.exec("UPDATE public.encaminhamentos SET classificacao_origem='Plano de trabalho' WHERE descricao='Registro anterior'");
