@@ -74,6 +74,14 @@ async function matrizDaAba(workbook: any, aba: string): Promise<Celula[][]> {
   return XLSX.utils.sheet_to_json(folha, { header: 1, defval: null, blankrows: true }) as Celula[][];
 }
 
+function linhasComFormulaNoTotal(workbook: any, aba: string, coluna: number): Set<number> {
+  const linhas = workbook.Sheets[aba]?.['!data'] as Array<Array<{ f?: string } | undefined> | undefined> | undefined;
+  const resultado = new Set<number>();
+  if (coluna < 0 || !linhas) return resultado;
+  linhas.forEach((linha, indice) => { if (linha?.[coluna]?.f) resultado.add(indice); });
+  return resultado;
+}
+
 export interface PreviaImportacao {
   metas: MetaDoOrcamento[];
   vinculosMetas: VinculoMeta[];
@@ -118,7 +126,7 @@ export const lerPlanilha = createServerFn({ method: 'POST' })
 
     const mapeamento = data.mapeamento ?? detectado!.mapeamento;
     const linhaCabecalho = detectado?.linha ?? 0;
-    const previa = montarPrevia(matriz, mapeamento, linhaCabecalho + 1);
+    const previa = montarPrevia(matriz, mapeamento, linhaCabecalho + 1, linhasComFormulaNoTotal(workbook, aba, mapeamento.total));
 
     const supabaseAdmin = await getAdmin();
     const { data: metasRaw, error: erroMetas } = await supabaseAdmin.from('metas')
@@ -204,7 +212,7 @@ export const aplicarImportacao = createServerFn({ method: 'POST' })
 
     const workbook = await abrirPlanilha(data.dataUrl);
     const matriz = await matrizDaAba(workbook, data.aba);
-    const previa = montarPrevia(matriz, data.mapeamento, data.linhaCabecalho + 1);
+    const previa = montarPrevia(matriz, data.mapeamento, data.linhaCabecalho + 1, linhasComFormulaNoTotal(workbook, data.aba, data.mapeamento.total));
 
     if (previa.itens.length === 0) {
       throw new PlanilhaInvalida('Nenhum item válido foi encontrado nesta aba com o mapeamento informado.');

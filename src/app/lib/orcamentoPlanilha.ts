@@ -213,6 +213,7 @@ export function montarPrevia(
   matriz: Celula[][],
   mapeamento: MapeamentoColunas,
   primeiraLinhaDados: number,
+  linhasComFormulaNoTotal: ReadonlySet<number> = new Set(),
 ): Previa {
   const itens: LinhaLida[] = [];
   const controle: LinhaDeControle[] = [];
@@ -223,12 +224,39 @@ export function montarPrevia(
   const colunaMeta = matriz[Math.max(0, primeiraLinhaDados - 1)]?.findIndex(c => /^(metas?|nome\s+da\s+meta|meta vinculada|meta do projeto|meta do plano de trabalho|meta_id)$/i.test(texto(c))) ?? -1;
 
   const celula = (linha: Celula[], idx: number): Celula => (idx >= 0 ? linha[idx] : undefined);
+  const colunasDeItem = new Set([mapeamento.categoria, mapeamento.descricao, mapeamento.qtd, mapeamento.unidade, mapeamento.qtdUnidades, mapeamento.valorUnitario, mapeamento.total]);
+  const referenciaDaLinha = (linha: Celula[]) => {
+    const declarada = texto(celula(linha, colunaMeta));
+    if (declarada) return declarada;
+    const referencias = linha.flatMap((v, i) => !colunasDeItem.has(i) && /^meta\s*\d+(?:\s|[\-.:–—]|$)/i.test(texto(v)) ? [texto(v)] : []);
+    return referencias.length === 1 ? referencias[0] : '';
+  };
+  // Um subtotal delimita o bloco. Uma única meta indicada dentro dele vale
+  // para o bloco todo, inclusive linhas anteriores à célula mesclada.
+  const metaDoBloco = new Map<number, string>();
+  let inicioBloco = primeiraLinhaDados;
+  for (let fim = primeiraLinhaDados; fim <= matriz.length; fim++) {
+    if (fim < matriz.length && !ehLinhaDeControle(matriz[fim] ?? [])) continue;
+    const refs = new Set(matriz.slice(inicioBloco, fim).map(referenciaDaLinha).filter(Boolean));
+    if (refs.size === 1) {
+      const ref = [...refs][0];
+      for (let j = inicioBloco; j < fim; j++) metaDoBloco.set(j, ref);
+    }
+    inicioBloco = fim + 1;
+  }
 
   for (let i = primeiraLinhaDados; i < matriz.length; i++) {
     const linha = matriz[i] ?? [];
     const numero = i + 1;
 
     if (ehLinhaVazia(linha)) { vazias++; continue; }
+
+    // Fórmulas de modelo retornam zero mesmo em linhas sem dados. Apenas
+    // ignore a linha quando não há nenhuma outra célula preenchida.
+    if (linhasComFormulaNoTotal.has(i) && Number(celula(linha, mapeamento.total)) === 0 &&
+        linha.every((valor, coluna) => coluna === mapeamento.total || texto(valor) === '')) {
+      vazias++; continue;
+    }
 
     // Títulos de seção (inclusive células mescladas) definem a meta das
     // linhas seguintes; não são itens nem devem ser rejeitados.
@@ -242,6 +270,7 @@ export function montarPrevia(
       const rotulo = linha.map(texto).find(t => PADRAO_CONTROLE.test(t)) ?? 'total';
       const valor = numeroBR(celula(linha, mapeamento.total));
       controle.push({ linhaPlanilha: numero, rotulo, valor: Number.isFinite(valor) ? valor : NaN });
+      metaCorrente = '';
       continue;
     }
 
@@ -252,11 +281,20 @@ export function montarPrevia(
     // as demais em branco. Herdar o último grupo visto é o comportamento que
     // preserva o agrupamento de origem (RF-030).
     if (grupoDaLinha) grupoCorrente = grupoDaLinha;
-    const metaDaLinha = texto(celula(linha, colunaMeta));
+    const metaDaLinha = referenciaDaLinha(linha) || metaDoBloco.get(i) || '';
     if (metaDaLinha) metaCorrente = metaDaLinha;
 
     if (!descricao) {
       rejeitadas.push({ linhaPlanilha: numero, motivo: 'Linha sem descrição — não é item nem linha de controle reconhecida.' });
+      continue;
+    }
+
+    // Numeração isolada com campos financeiros vazios é um espaço a
+    // preencher, não uma descrição de despesa que possa ser importada.
+    if (/^\d+(?:\.\d+)*\.?$/.test(descricao) && !texto(celula(linha, mapeamento.categoria)) &&
+        !texto(celula(linha, mapeamento.qtd)) && !texto(celula(linha, mapeamento.unidade)) &&
+        !texto(celula(linha, mapeamento.qtdUnidades)) && !texto(celula(linha, mapeamento.valorUnitario))) {
+      rejeitadas.push({ linhaPlanilha: numero, motivo: 'A linha contém apenas uma numeração, sem descrição ou valores. Complete ou remova a linha na planilha.' });
       continue;
     }
 

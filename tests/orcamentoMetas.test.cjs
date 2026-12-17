@@ -126,6 +126,60 @@ test('reconhece títulos de seção e prioriza o nome da meta após reordenaçã
   assert.deepEqual(a.tabelas.orcamento_itens.map(i => i.meta_id), ['curso', 'curso', 'infra']);
 });
 
+test('reconhece coluna sem cabeçalho e bloco de meta delimitado por subtotal', async () => {
+  const a = ambiente({ metas: [{ id: 'm1', projeto_id: 7, nome: 'Primeira', ordem: 1 }, { id: 'm2', projeto_id: 7, nome: 'Segunda', ordem: 2 }] });
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([
+    ['', 'Categoria', 'Descrição', 'Qtd.', 'Unidade', 'Qtd. de unidades', 'Valor unitário', 'Total'],
+    ['META 1', 'Consumo', 'Item A', 1, 'un', 1, 10, 10],
+    ['', '', '', '', '', '', '', 0],
+    ['Subtotal da Etapa 1', '', '', '', '', '', '', 10],
+    ['', 'Consumo', 'Item B', 1, 'un', 1, 10, 10],
+    ['META 2', 'Consumo', 'Item C', 1, 'un', 1, 10, 10],
+    ['Subtotal da Etapa 2', '', '', '', '', '', '', 20],
+  ]);
+  ws.H3 = { t: 'n', v: 0, f: 'D3*F3*G3' };
+  XLSX.utils.book_append_sheet(wb, ws, 'Orçamento');
+  const dataUrl = XLSX.write(wb, { type: 'base64', bookType: 'xlsx' });
+  const previa = await a.api.lerPlanilha({ data: { projetoId: 7, dataUrl } });
+  assert.deepEqual(previa.previa.rejeitadas, []);
+  assert.deepEqual(previa.vinculosMetas.map(v => v.metaId), ['m1', 'm2', 'm2']);
+  assert.deepEqual(a.escritas, []);
+  await importar(a, dataUrl);
+  assert.deepEqual(a.tabelas.orcamento_itens.map(i => i.meta_id), ['m1', 'm2', 'm2']);
+});
+
+test('zero digitado em linha sem descrição não é descartado como fórmula vazia', async () => {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+    ['Meta', 'Categoria', 'Descrição', 'Qtd.', 'Unidade', 'Qtd. de unidades', 'Valor unitário', 'Total'],
+    ['', '', '', '', '', '', '', 0],
+  ]), 'Orçamento');
+  const a = ambiente();
+  const previa = await a.api.lerPlanilha({ data: { projetoId: 7, dataUrl: XLSX.write(wb, { type: 'base64', bookType: 'xlsx' }) } });
+  assert.deepEqual(previa.previa.rejeitadas.map(r => r.linhaPlanilha), [2]);
+  assert.deepEqual(a.escritas, []);
+});
+
+test('prévia da planilha real de Nova Betel, sem gravar dados', { skip: !process.env.PLANILHA_ORCAMENTO_REAL }, async () => {
+  // O projeto tem quatro metas cadastradas; a quinta só existe no arquivo.
+  const a = ambiente({ metas: Array.from({ length: 4 }, (_, i) => ({ id: `meta-${i + 1}`, projeto_id: 7, nome: `Meta ${i + 1}`, ordem: i + 1 })) });
+  const dataUrl = fs.readFileSync(process.env.PLANILHA_ORCAMENTO_REAL).toString('base64');
+  const previa = await a.api.lerPlanilha({ data: { projetoId: 7, dataUrl } });
+  assert.equal(previa.previa.itens.length, 28);
+  assert.equal(previa.previa.somaDosItens, 200000);
+  assert.deepEqual(previa.previa.rejeitadas.map(r => r.linhaPlanilha), [49]);
+  for (const v of previa.vinculosMetas) {
+    const esperada = v.linhaPlanilha <= 11 ? 1 : v.linhaPlanilha <= 24 ? 2 : v.linhaPlanilha <= 29 ? 3 : v.linhaPlanilha <= 43 ? 4 : 5;
+    if (esperada === 5) {
+      assert.equal(v.metaId, null, `Linha ${v.linhaPlanilha}`);
+      assert.equal(v.criarMeta, 'META 5', `Linha ${v.linhaPlanilha}`);
+    } else assert.equal(v.metaId, `meta-${esperada}`, `Linha ${v.linhaPlanilha}`);
+  }
+  assert.deepEqual(previa.previa.itens.filter(i => i.divergencias.length).map(i => i.linhaPlanilha), []);
+  assert.deepEqual(a.escritas, []);
+});
+
 test('nova planilha substitui itens ausentes, inclusive executados, sem somar versões e sem apagar registros', async () => {
   const a = ambiente({ metas: [{ id: 'meta-a', projeto_id: 7, nome: 'Meta 1', ordem: 1 }] });
   await importar(a, arquivo([linha('Meta 1','Antigo')]));
