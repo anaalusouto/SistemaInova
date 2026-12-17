@@ -103,6 +103,29 @@ test('leitura XLSX liga meta existente e anuncia nova meta sem escrever; confirm
   assert.equal(a.tabelas.metas.length, 2); assert.equal(a.tabelas.orcamento_itens.length, 3);
 });
 
+test('reconhece títulos de seção e prioriza o nome da meta após reordenação', async () => {
+  const a = ambiente({ metas: [
+    { id: 'infra', projeto_id: 7, nome: 'Infraestrutura', ordem: 1 },
+    { id: 'curso', projeto_id: 7, nome: 'Capacitação', ordem: 2 },
+  ] });
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+    ['Grupo', 'Categoria', 'Descrição', 'Qtd.', 'Unidade', 'Qtd. de unidades', 'Valor unitário', 'Total'],
+    ['Meta 1 — Capacitação'],
+    ['Materiais', 'Consumo', 'Apostilas', 1, 'un', 1, 10, 10],
+    ['Materiais', 'Consumo', 'Livros', 1, 'un', 1, 10, 10],
+    ['Meta 1 — Infraestrutura'],
+    ['Obras', 'Consumo', 'Tinta', 1, 'un', 1, 10, 10],
+  ]), 'Orçamento');
+  const dataUrl = XLSX.write(wb, { type: 'base64', bookType: 'xlsx' });
+  const previa = await a.api.lerPlanilha({ data: { projetoId: 7, dataUrl } });
+  assert.deepEqual(previa.previa.rejeitadas, []);
+  assert.deepEqual(previa.vinculosMetas.map(v => v.metaId), ['curso', 'curso', 'infra']);
+  assert.deepEqual(a.escritas, []);
+  await importar(a, dataUrl);
+  assert.deepEqual(a.tabelas.orcamento_itens.map(i => i.meta_id), ['curso', 'curso', 'infra']);
+});
+
 test('nova planilha substitui itens ausentes, inclusive executados, sem somar versões e sem apagar registros', async () => {
   const a = ambiente({ metas: [{ id: 'meta-a', projeto_id: 7, nome: 'Meta 1', ordem: 1 }] });
   await importar(a, arquivo([linha('Meta 1','Antigo')]));

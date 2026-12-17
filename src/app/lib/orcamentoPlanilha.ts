@@ -220,7 +220,7 @@ export function montarPrevia(
   let vazias = 0;
   let grupoCorrente = '';
   let metaCorrente = '';
-  const colunaMeta = matriz[Math.max(0, primeiraLinhaDados - 1)]?.findIndex(c => /^(meta|meta vinculada|meta do projeto|meta do plano de trabalho|meta_id)$/i.test(texto(c))) ?? -1;
+  const colunaMeta = matriz[Math.max(0, primeiraLinhaDados - 1)]?.findIndex(c => /^(metas?|nome\s+da\s+meta|meta vinculada|meta do projeto|meta do plano de trabalho|meta_id)$/i.test(texto(c))) ?? -1;
 
   const celula = (linha: Celula[], idx: number): Celula => (idx >= 0 ? linha[idx] : undefined);
 
@@ -229,6 +229,14 @@ export function montarPrevia(
     const numero = i + 1;
 
     if (ehLinhaVazia(linha)) { vazias++; continue; }
+
+    // Títulos de seção (inclusive células mescladas) definem a meta das
+    // linhas seguintes; não são itens nem devem ser rejeitados.
+    const preenchidas = linha.map(texto).filter(Boolean);
+    if (preenchidas.length === 1 && /^meta\s*\d+(?:\s|[\-.:–—]|$)/i.test(preenchidas[0])) {
+      metaCorrente = preenchidas[0];
+      continue;
+    }
 
     if (ehLinhaDeControle(linha)) {
       const rotulo = linha.map(texto).find(t => PADRAO_CONTROLE.test(t)) ?? 'total';
@@ -266,7 +274,7 @@ export function montarPrevia(
     const registro: LinhaLida = {
       linhaPlanilha: numero,
       grupo: grupoCorrente,
-      ...(colunaMeta >= 0 ? { metaReferencia: metaCorrente } : {}),
+      ...(colunaMeta >= 0 || metaCorrente ? { metaReferencia: metaCorrente } : {}),
       categoria,
       descricao,
       qtd: Number.isFinite(qtd) ? qtd : 1,

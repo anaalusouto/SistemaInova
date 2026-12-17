@@ -18,6 +18,12 @@ export function vincularMetasDoOrcamento(itens: LinhaLida[], metas: MetaDoOrcame
     if (manual) candidatas = metas.filter(m => m.id === manual);
     else {
       candidatas = referencia ? metas.filter(m => normalizar(m.nome) === referencia || normalizar(m.id) === referencia) : [];
+      // O número visível pode mudar após reordenar as metas. Quando a
+      // planilha também traz o nome, procure primeiro a correspondência exata.
+      const nomeAposNumero = referencia.replace(/^meta\s*\d+\s*[-.:–—]\s*/, '');
+      if (!candidatas.length && nomeAposNumero !== referencia && nomeAposNumero) {
+        candidatas = metas.filter(m => normalizar(m.nome) === nomeAposNumero);
+      }
       if (!candidatas.length && referencia) {
         const numero = referencia.match(/^(?:meta\s*)?(\d+)(?:\s|[-.:–—]|$)/);
         if (numero) candidatas = metas.filter(m => m.numero === Number(numero[1]));

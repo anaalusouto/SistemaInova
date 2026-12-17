@@ -122,14 +122,14 @@ export function DialogoImportacao({
 
   const p = previa?.previa;
   const rec = previa?.reconciliacao;
+  const metasPendentes = previa?.vinculosMetas.some(v => !!v.motivo) ?? false;
 
-  const temProblema = !!p && (
+  const temProblema = !!p && (metasPendentes ||
     p.rejeitadas.length > 0 || p.duplicadas.length > 0 || !!p.desacordoDeTotal ||
     p.itens.some(i => i.divergencias.length > 0) || (rec?.ambiguos.length ?? 0) > 0
   );
   const exigeDecisao = !!p && (!!p.desacordoDeTotal || p.itens.some(i => i.divergencias.length > 0));
   const leituraInvalida = !!p && (p.duplicadas.length > 0 || p.rejeitadas.length > 0);
-  const metasPendentes = previa?.vinculosMetas.some(v => !!v.motivo) ?? false;
   const escolherMeta = async (linha: number, metaId: string) => {
     if (!arquivo || !previa) return;
     const escolhas = { ...metasPorLinha, [linha]: metaId };
@@ -336,6 +336,13 @@ export function DialogoImportacao({
                 </Secao>
               )}
 
+              {p!.duplicadas.length > 0 && (
+                <Secao titulo="Itens repetidos na planilha" tom="alerta">
+                  <p>Revise as linhas repetidas antes de importar para evitar misturar itens e execução.</p>
+                  <ul>{p!.duplicadas.map(d => <li key={d.chave}>Linhas {d.linhas.join(', ')}</li>)}</ul>
+                </Secao>
+              )}
+
               {p!.itens.some(i => i.divergencias.length > 0) && (
                 <Secao titulo="Divergências encontradas" tom="alerta">
                   <ul className="flex flex-col gap-0.5">
@@ -401,20 +408,30 @@ export function DialogoImportacao({
         </div>
 
         {previa && (
-          <div className="flex items-center justify-end gap-2 px-5 py-3 border-t flex-shrink-0" style={{ borderColor: 'var(--border)' }}>
+          <div className="flex flex-wrap items-center justify-end gap-2 px-5 py-3 border-t flex-shrink-0" style={{ borderColor: 'var(--border)' }}>
+            {(leituraInvalida || metasPendentes || p!.itens.length === 0 || (exigeDecisao && !decisao.trim())) && (
+              <p role="status" className="w-full text-xs" style={{ color: 'var(--danger)' }}>
+                Para importar: {[
+                  leituraInvalida && 'corrija as linhas rejeitadas ou repetidas e envie o arquivo novamente',
+                  metasPendentes && 'selecione as metas pendentes',
+                  p!.itens.length === 0 && 'inclua ao menos um item válido',
+                  exigeDecisao && !decisao.trim() && 'registre a decisão sobre as divergências',
+                ].filter(Boolean).join('; ')}.
+              </p>
+            )}
             <button onClick={aoFechar} className="px-3 py-1.5 rounded-md border text-[12.5px]" style={{ borderColor: 'var(--border)', color: 'var(--ink-3)' }}>
               Cancelar
             </button>
             <button
               onClick={confirmar}
-              disabled={ocupado || leituraInvalida || metasPendentes || !!erro || p!.itens.length === 0 || (exigeDecisao && !decisao.trim())}
+              disabled={ocupado || leituraInvalida || metasPendentes || p!.itens.length === 0 || (exigeDecisao && !decisao.trim())}
               className="px-4 py-1.5 rounded-md text-[12.5px] font-medium text-white"
               style={{
                 background: 'var(--primary)',
-                opacity: ocupado || leituraInvalida || metasPendentes || !!erro || p!.itens.length === 0 || (exigeDecisao && !decisao.trim()) ? 0.5 : 1,
+                opacity: ocupado || leituraInvalida || metasPendentes || p!.itens.length === 0 || (exigeDecisao && !decisao.trim()) ? 0.5 : 1,
               }}
             >
-              {ocupado ? 'Atualizando…' : 'Confirmar orçamento vigente'}
+              {ocupado ? 'Atualizando…' : erro ? 'Tentar confirmar novamente' : 'Confirmar orçamento vigente'}
             </button>
           </div>
         )}
