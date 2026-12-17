@@ -77,6 +77,23 @@ try {
   assert.equal(encaminhamentos.length, 2);
   assert.ok(encaminhamentos.every(e => e.risco_origem_id === null && e.risco_origem_referencia === 'dddddddd-dddd-4ddd-8ddd-dddddddddddd' && e.risco_origem_identificacao === 'Risco teste' && e.risco_origem_excluido));
   assert.equal((await db.query("SELECT nome FROM public.atividades WHERE id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'")).rows[0].nome, 'Atividade antiga');
+  // A criação é atômica, mantém a ordem e registra a autoria.
+  const projetoTeste = (await db.query("SELECT id FROM public.projetos WHERE code='teste-risco'")).rows[0].id;
+  const quantidadeAntes = (await db.query('SELECT count(*)::int AS n FROM public.metas WHERE projeto_id=$1',[projetoTeste])).rows[0].n;
+  const metaNova = (await db.query("SELECT public.criar_meta_plano($1,'  Meta criada  ','Equipe teste','estagiario') AS id",[projetoTeste])).rows[0].id;
+  const criada = (await db.query('SELECT nome,ordem FROM public.metas WHERE id=$1',[metaNova])).rows[0];
+  assert.equal(criada.nome, 'Meta criada');
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM public.log_alteracoes_meta WHERE target_id=$1 AND acao='criar' AND autor='Equipe teste'",[metaNova])).rows[0].n,1);
+  await assert.rejects(db.query("SELECT public.criar_meta_plano($1,' ','Equipe teste','estagiario')",[projetoTeste]));
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM public.metas WHERE projeto_id=$1',[projetoTeste])).rows[0].n,quantidadeAntes+1);
+  await db.exec("CREATE FUNCTION public.teste_falhar_log_meta() RETURNS trigger LANGUAGE plpgsql AS $test$ BEGIN RAISE EXCEPTION 'Falha simulada no histórico'; END $test$; CREATE TRIGGER teste_falhar_log_meta BEFORE INSERT ON public.log_alteracoes_meta FOR EACH ROW EXECUTE FUNCTION public.teste_falhar_log_meta()");
+  await assert.rejects(db.query("SELECT public.criar_meta_plano($1,'Meta que deve reverter','Equipe teste','estagiario')",[projetoTeste]), /Falha simulada/);
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM public.metas WHERE nome='Meta que deve reverter'")).rows[0].n,0);
+  await db.exec('DROP TRIGGER teste_falhar_log_meta ON public.log_alteracoes_meta; DROP FUNCTION public.teste_falhar_log_meta()');
+  await db.exec(await readFile('supabase/migrations/20261217121918_criar_meta_plano.sql','utf8'));
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM public.metas WHERE id=$1',[metaNova])).rows[0].n,1);
+
+  assert.deepEqual((await db.query("SELECT has_function_privilege('anon','public.criar_meta_plano(bigint,text,text,text)','EXECUTE') AS anon,has_function_privilege('authenticated','public.criar_meta_plano(bigint,text,text,text)','EXECUTE') AS autenticado,has_function_privilege('service_role','public.criar_meta_plano(bigint,text,text,text)','EXECUTE') AS servidor")).rows[0],{anon:false,autenticado:false,servidor:true});
   const tabelas = (await db.query("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename")).rows.map(r=>r.tablename);
   for (const tabela of ['projetos','metas','etapas','atividades','plano_riscos','usuarios','sessoes','orcamento_itens','orcamento_notas','cronograma_rotas','contatos','logs_comunicacao','diagnosticos','comunidade_pessoas','projeto_equipe']) {
     assert.ok(tabelas.includes(tabela),`Tabela ${tabela} precisa sobreviver à sequência completa`);

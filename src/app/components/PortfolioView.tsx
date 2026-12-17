@@ -26,7 +26,7 @@ export function PortfolioView({ onOpenProject }: { onOpenProject?: (id: number) 
   const { projects: realProjects, projectsLoading } = useStore();
   const { user } = useAuth();
   const [source, setSource] = useState<DataSource>('real');
-  const [aba, setAba] = useState<'projetos' | 'mapeamento'>('projetos');
+  const [aba, setAba] = useState<'projetos' | 'mapeamento' | 'cruzadas'>('projetos');
   const projects = realProjects;
   const [filters, setFilters] = useState<PortfolioFilterValues>(emptyPortfolioFilters);
   const [organizacaoAtiva, setOrganizacaoAtiva] = useState<string | null>(null);
@@ -61,7 +61,7 @@ export function PortfolioView({ onOpenProject }: { onOpenProject?: (id: number) 
 
       </div>
 
-      <NavegacaoModulo abas={[{id:'projetos',label:'Projetos'},{id:'mapeamento',label:'Mapeamento'}]} atual={aba} aoMudar={setAba} rotulo="Visão Geral" />
+      <NavegacaoModulo abas={[{id:'projetos',label:'Projetos'},{id:'mapeamento',label:'Mapeamento'},{id:'cruzadas',label:'Informações Cruzadas'}]} atual={aba} aoMudar={setAba} rotulo="Visão Geral" />
 
       <PortfolioFilters
         exercicios={exercicios}
@@ -97,8 +97,8 @@ export function PortfolioView({ onOpenProject }: { onOpenProject?: (id: number) 
       {aba === 'mapeamento' && <div className="space-y-6">
         <PrioridadesCruzadas projects={selecionados} demonstrativo={false} onOpenProject={onOpenProject} />
         <details className="rounded-xl border bg-card p-4"><summary className="cursor-pointer font-semibold">Outros gráficos do mapeamento</summary><div className="mt-4"><GraficosDiagnosticoPortfolio projects={selecionados} demonstrativo={false} /></div></details>
-        <details className="rounded-xl border bg-card p-4"><summary className="cursor-pointer font-semibold">Informações cruzadas com projetos</summary><div className="mt-4"><GraficosMapeamento projects={filteredProjects} demonstrativo={false} organizacaoAtiva={organizacaoAtiva} onSelecionarOrganizacao={selecionarOrganizacao}/></div></details>
       </div>}
+      {aba === 'cruzadas' && <GraficosMapeamento projects={filteredProjects} demonstrativo={false} organizacaoAtiva={organizacaoAtiva} onSelecionarOrganizacao={selecionarOrganizacao}/>} 
 
       </>}
     </div>

@@ -101,6 +101,7 @@ test('dashboard abre com dados reais e mostra a conclusão atual sem recorte de 
   });
   let html = renderToStaticMarkup(React.createElement(PortfolioView));
   assert.doesNotMatch(html, /Dados simulados|Demonstrativo|Fonte dos gráficos|PERÍODO/);
+  assert.ok(html.indexOf('Projetos') < html.indexOf('Mapeamento') && html.indexOf('Mapeamento') < html.indexOf('Informações Cruzadas')); 
   assert.ok(html.indexOf('Controle de Atividades') < html.indexOf('Riscos em aberto por organização'));
   assert.ok(html.indexOf('Riscos em aberto por organização') < html.indexOf('Orçamento por organização'));
   assert.match(html, /Comunidade Real/);

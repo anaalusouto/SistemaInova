@@ -10,3 +10,12 @@ test('Markdown preserva acentos, texto multilinha e todas as seções',()=>{cons
 test('prévia distingue alteração, ausência de mudança e conflito',()=>{const atual=base(), d=base();d.secoes.ieo[0].resposta={valor:'2',relato:'depois'};let diff=compararIntercambio(d,atual);assert.equal(diff.length,1);assert.equal(diff[0].conflito,false);atual.secoes.ieo[0].resposta.relato='mudou na plataforma';diff=compararIntercambio(d,atual);assert.equal(diff[0].conflito,true);});
 test('rejeita outro mapeamento, duplicatas e arquivo estruturalmente incompleto',()=>{const a=base(),b=base();b.diagnosticoId='outro';assert.throws(()=>compararIntercambio(a,b),/outro mapeamento/);b.diagnosticoId='diag';b.secoes.ieo.push(b.secoes.ieo[0]);assert.throws(()=>criarMarkdownMapeamento(b),/duplicado/);b.secoes.ieo=[];assert.throws(()=>compararIntercambio(b,a),/mudaram/);assert.throws(()=>lerMarkdownMapeamento('# sem dados'),/bloco JSON/);});
 test('arquivo anterior continua comparável ao formato com resumo',()=>{const antigo=base(),atual=base();atual.versao=2;atual.secoes.resumo=[{chave:'parecer:sintese',titulo:'Síntese',original:null,resposta:null}];antigo.secoes.ieo[0].resposta.valor='2';assert.equal(compararIntercambio(antigo,atual).length,1);assert.doesNotThrow(()=>lerMarkdownMapeamento(criarMarkdownMapeamento(atual)));delete atual.secoes.resumo;assert.throws(()=>criarMarkdownMapeamento(atual),/resumo/);});
+
+test('experiência omitida preserva o valor exportado e mantém detecção de conflito',()=>{
+  const atual=base(),arquivo=base();
+  const original={atuacao:'Executa',experiencia:'Inicial',criticidade:'2',interesse:null,observacoes:null,externo:null};
+  atual.secoes.matriz[0].original=structuredClone(original); atual.secoes.matriz[0].resposta=structuredClone(original);
+  arquivo.secoes.matriz[0].original=structuredClone(original); arquivo.secoes.matriz[0].resposta={atuacao:'Viabiliza',criticidade:'2',interesse:null,observacoes:null,externo:null};
+  let [a]=compararIntercambio(arquivo,atual);assert.equal(a.proposto.experiencia,'Inicial');assert.equal(a.conflito,false);
+  atual.secoes.matriz[0].resposta.experiencia='Recorrente';[a]=compararIntercambio(arquivo,atual);assert.equal(a.conflito,true);
+});

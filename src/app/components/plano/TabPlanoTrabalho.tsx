@@ -20,6 +20,7 @@ import { listarResumoApoiosProjeto } from "../../apoioInstitucional.server";
 import { usePopupChave } from "../PopupNavegacao";
 import {
   Download,
+  Plus,
   Table2,
   GanttChartSquare,
   Columns3,
@@ -60,6 +61,7 @@ import { PainelMeta } from "./PainelMeta";
 import { PainelAtividade } from "./PainelAtividade";
 import { PainelRisco } from "./PainelRisco";
 import { Painel } from "./PainelBase";
+import { Campo, Texto, Erros, Acoes } from "./camposFormulario";
 import { FormularioRisco } from "./FormularioRisco";
 import { useAuth } from "../../auth/authStore";
 import { CAMPOS_RELATORIO_PLANO, ordenarPlano } from "../../lib/planoRelatorio";
@@ -71,7 +73,7 @@ import { AcompanhamentoItem, type ContextoAcompanhamento } from "./Acompanhament
 import { SolicitacoesMudanca } from "./SolicitacoesMudanca";
 
 type Visao = "tabela" | "gantt" | "kanban" | "riscos" | "ordenar";
-export type PedidoVisaoPlano = { visao: "tabela" | "riscos" | "ordenar"; contador: number; somenteAbertos?: boolean };
+export type PedidoVisaoPlano = { visao: "gantt" | "tabela" | "riscos" | "ordenar"; contador: number; somenteAbertos?: boolean };
 
 const VISOES: { id: Visao; rotulo: string; icone: typeof Table2; disponivel: boolean }[] = [
   { id: "gantt", rotulo: "Gantt", icone: GanttChartSquare, disponivel: true },
@@ -115,11 +117,12 @@ export function TabPlanoTrabalho({
   const { readOnly } = useAuth();
   const [acompanhamento, setAcompanhamento] = useState<(ContextoAcompanhamento & { apoioId?: string; novoApoio?: boolean }) | null>(null);
   const [solicitacoesAbertas, setSolicitacoesAbertas] = useState(false);
+  const [criandoMeta, setCriandoMeta] = useState(false);
   const abrirAcompanhamento = (tipo: ContextoAcompanhamento['tipo'], itemId: string, titulo: string, apoioId?: string, novoApoio = false) => {
     if (pendentes.size || conclusaoPendente) { toast.error('Salve ou cancele as alterações antes de abrir o acompanhamento.'); return; }
     setAcompanhamento({ projetoId: p.id, tipo, itemId, titulo, apoioId, novoApoio });
   };
-  const [visao, setVisao] = useState<Visao>(somenteRiscos ? "riscos" : "tabela");
+  const [visao, setVisao] = useState<Visao>(somenteRiscos ? "riscos" : "gantt");
   const { formato } = useFormatoPlano();
   const ordemCampos = formato.ordemCampos;
   const [edicaoAberta, setEdicaoAberta] = useState(false);
@@ -455,6 +458,7 @@ export function TabPlanoTrabalho({
           <button type="button" disabled={edicaoAberta || pendentes.size > 0} className="border rounded-lg px-3 py-1.5 text-xs" onClick={() => setSolicitacoesAbertas(true)}>Solicitações de mudança</button>
           {!readOnly && (
             <>
+              <button type="button" disabled={edicaoAberta || pendentes.size > 0} className="inline-flex items-center gap-1 border rounded-lg px-3 py-1.5 text-xs" onClick={() => setCriandoMeta(true)}><Plus size={14} /> Nova meta</button>
               <button
                 type="button"
                 disabled={pendentes.size > 0}
@@ -749,7 +753,32 @@ export function TabPlanoTrabalho({
           );
         })()}
       {acompanhamento && p.organizacao?.id && <AcompanhamentoItem organizacaoId={p.organizacao.id} contexto={acompanhamento} apoioInicial={acompanhamento.apoioId} novoApoio={acompanhamento.novoApoio} aoFechar={() => setAcompanhamento(null)} />}
+      {criandoMeta && <FormularioNovaMeta projetoId={p.id} projetoNome={p.name} aoFechar={() => setCriandoMeta(false)} />}
       {solicitacoesAbertas && <SolicitacoesMudanca projeto={p} aoFechar={() => setSolicitacoesAbertas(false)} />}
     </div>
   );
+}
+
+
+function FormularioNovaMeta({ projetoId, projetoNome, aoFechar }: { projetoId: number; projetoNome: string; aoFechar: () => void }) {
+  const { createMeta } = useStore();
+  const [nome, setNome] = useState('');
+  const [erro, setErro] = useState<string[]>([]);
+  const [salvando, setSalvando] = useState(false);
+  const ocupada = useRef(false);
+  const salvar = async () => {
+    if (ocupada.current) return;
+    if (!nome.trim() || nome.length > 500) { setErro(['Informe o título da meta (até 500 caracteres).']); return; }
+    ocupada.current = true; setSalvando(true); setErro([]);
+    try { await createMeta(projetoId, nome.trim()); toast.success('Meta adicionada ao plano de trabalho.'); aoFechar(); }
+    catch (e) { setErro([e instanceof Error ? e.message : 'Não foi possível adicionar a meta.']); }
+    finally { ocupada.current = false; setSalvando(false); }
+  };
+  return <Painel titulo="Nova meta" caminho={projetoNome} aoFechar={aoFechar} bloqueado={salvando}>
+    <div className="space-y-3" data-inova-form="meta">
+      <Campo rotulo="Título da meta" obrigatorio><Texto valor={nome} aoMudar={setNome} placeholder="Descreva a meta" desabilitado={salvando} /></Campo>
+      <p className="text-xs text-muted-foreground">Depois de criar a meta, abra seus detalhes para informar prazo, responsável e etapas.</p>
+      <Erros erros={erro} /><Acoes aoCancelar={() => { if (!salvando) aoFechar(); }} aoSalvar={salvar} salvando={salvando} rotuloSalvar="Adicionar meta" />
+    </div>
+  </Painel>;
 }

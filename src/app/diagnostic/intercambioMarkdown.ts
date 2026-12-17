@@ -80,8 +80,11 @@ export function compararIntercambio(proposto: DocumentoIntercambio, atual: Docum
     if (presentes.size !== recebidos.size || [...presentes.keys()].some(k=>!recebidos.has(k))) throw new Error(`Os registros da seção ${secao} mudaram ou o arquivo foi alterado estruturalmente. Exporte novamente.`);
     for (const r of proposto.secoes[secao]!) {
       const salvo = presentes.get(r.chave)!;
-      if (canonico(r.resposta) === canonico(r.original)) continue;
-      alteracoes.push({ secao, chave:r.chave, titulo:salvo.titulo, original:r.original, atual:salvo.resposta, proposto:r.resposta, conflito:canonico(r.original)!==canonico(salvo.resposta) });
+      // Quando uma IA omite experiência, preserve o valor exportado em vez de apagá-lo.
+      const resposta = secao === 'matriz' && objeto(r.resposta) && objeto(r.original) && !Object.hasOwn(r.resposta, 'experiencia') && Object.hasOwn(r.original, 'experiencia')
+        ? { ...r.resposta, experiencia: r.original.experiencia } as ValorIntercambio : r.resposta;
+      if (canonico(resposta) === canonico(r.original)) continue;
+      alteracoes.push({ secao, chave:r.chave, titulo:salvo.titulo, original:r.original, atual:salvo.resposta, proposto:resposta, conflito:canonico(r.original)!==canonico(salvo.resposta) });
     }
   }
   for(const novo of proposto.novosProdutos??[]){

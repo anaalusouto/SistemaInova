@@ -204,6 +204,18 @@ async function carregarMeta(supabaseAdmin: Awaited<ReturnType<typeof getAdmin>>,
   return data;
 }
 
+export const criarMetaDoProjeto = createServerFn({ method: 'POST' })
+  .validator((d: { projetoId: number; nome: string }) => d)
+  .handler(async ({ data }): Promise<string> => {
+    const sessao = await exigirEscrita();
+    if (!Number.isSafeInteger(data.projetoId) || data.projetoId <= 0 || typeof data.nome !== 'string' || !data.nome.trim() || data.nome.length > 500) throw new DadosInvalidos(['Informe um título de até 500 caracteres.']);
+    const db = await getAdmin();
+    await protegerRecurso(db, sessao, 'projeto', data.projetoId);
+    const { data: id, error } = await db.rpc('criar_meta_plano', { p_projeto: data.projetoId, p_nome: data.nome.trim(), p_autor: sessao.displayName, p_papel: sessao.role });
+    if (error) throw new Error(error.message);
+    return id as string;
+  });
+
 export interface SalvarMetaInput extends MetaInput {
   metaId: string;
 }

@@ -306,7 +306,7 @@ test('R05: projeto mantem abas e resumo sem duplicar encaminhamentos', () => {
   atalhos().aoDescricao(); assert.equal(abaAtiva(), 'descricao');
   atalhos().aoOrcamento(); assert.equal(abaAtiva(), 'orcamento');
   atalhos().aoPlano(); assert.equal(abaAtiva(), 'plano');
-  assert.equal(achar(render(), e => e.type === Plano).props.pedidoVisao.visao, 'tabela');
+  assert.equal(achar(render(), e => e.type === Plano).props.pedidoVisao.visao, 'gantt');
   atalhos().aoRiscos();
   assert.equal(achar(render(), e => e.type === Plano).props.pedidoVisao.somenteAbertos, true);
   achar(render(), e => e.type === Plano).props.aoPendencias(true);

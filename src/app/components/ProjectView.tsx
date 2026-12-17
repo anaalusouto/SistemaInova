@@ -90,7 +90,7 @@ export function ProjectView({
                 return;
               }
               mudarAba("plano");
-              setPedidoVisao((p) => ({ visao: "tabela", contador: (p?.contador ?? 0) + 1 }));
+              setPedidoVisao((p) => ({ visao: "gantt", contador: (p?.contador ?? 0) + 1 }));
             }}
             aoOrcamento={() => mudarAba("orcamento")}
             aoParecer={() => setParecerAberto(true)}
