@@ -128,36 +128,16 @@ export function VisaoGantt({
     );
   }
 
-  // Preserve a hierarquia visível mesmo quando não é possível montar a escala.
+  // Sem escala válida, manter o Gantt vazio e orientar a consulta na tabela.
   if (!limites || intervaloGanttExcessivo(limites)) {
     return (
       <div className="p-4 space-y-3" aria-label="Plano sem linha do tempo">
         <p role="status" className="text-sm" style={{ color: 'var(--ink-5)' }}>
           {!limites
-            ? 'Ainda não há datas para montar a linha do tempo. As metas e etapas cadastradas aparecem abaixo; informe as datas para visualizar o Gantt.'
+            ? 'Ainda não há datas para montar a linha do tempo. Consulte as metas e etapas na Tabela e informe as datas para visualizar o Gantt.'
             : 'Não foi possível montar a linha do tempo porque o intervalo de datas é inválido ou ultrapassa 50 anos. Confira as datas na Tabela.'}
         </p>
-        <ul className="divide-y" style={{ border: '1px solid var(--line-1)', borderRadius: 6 }}>
-          {metas.map(meta => (
-            <li key={meta.id} className="p-3">
-              <button type="button" className="text-left font-semibold" onClick={() => aoAbrirMeta?.(meta)}>{meta.name}</button>
-              <ul className="pl-4">
-                {meta.deliverables.map(etapa => (
-                  <li key={etapa.id} className="pt-2">
-                    <button type="button" className="text-left" onClick={() => aoAbrirEtapa(etapa, meta)}>{etapa.name}</button>
-                    <ul className="pl-4">
-                      {etapa.activities.map(atividade => (
-                        <li key={atividade.id} className="pt-1">
-                          <button type="button" className="text-left" onClick={() => aoAbrirAtividade(atividade, etapa, meta)}>{atividade.name}</button>
-                        </li>
-                      ))}
-                    </ul>
-                  </li>
-                ))}
-              </ul>
-            </li>
-          ))}
-        </ul>
+        <div aria-hidden="true" className="min-h-40 rounded" style={{ border: '1px solid var(--line-1)' }} />
       </div>
     );
   }
