@@ -179,6 +179,7 @@ export const lerPlanilha = createServerFn({ method: 'POST' })
 
 export interface AplicarInput {
   metasPorLinha?: Record<string, string>;
+  linhasRejeitadasIgnoradas?: number[];
   projetoId: number;
   nomeArquivo: string;
   aba: string;
@@ -220,8 +221,11 @@ export const aplicarImportacao = createServerFn({ method: 'POST' })
     if (previa.duplicadas.length > 0) {
       throw new PlanilhaInvalida('Há itens repetidos na nova planilha. Corrija as linhas antes de substituir o orçamento.');
     }
-    if (previa.rejeitadas.length > 0) {
-      throw new PlanilhaInvalida('Há linhas rejeitadas. Corrija a planilha antes de substituir o orçamento para não retirar itens por uma falha de leitura.');
+    const linhasIgnoradas = data.linhasRejeitadasIgnoradas ?? [];
+    const linhasRejeitadas = new Set(previa.rejeitadas.map(r => r.linhaPlanilha));
+    if (!Array.isArray(linhasIgnoradas) || linhasIgnoradas.some(n => !Number.isSafeInteger(n) || !linhasRejeitadas.has(n)) ||
+        new Set(linhasIgnoradas).size !== linhasIgnoradas.length || previa.rejeitadas.some(r => !linhasIgnoradas.includes(r.linhaPlanilha))) {
+      throw new PlanilhaInvalida('Revise cada linha rejeitada e marque quais devem ser ignoradas antes de confirmar.');
     }
     if ((previa.desacordoDeTotal || previa.itens.some(i => i.divergencias.length > 0)) && !data.decisaoJustificada.trim()) {
       throw new PlanilhaInvalida('Corrija as divergências nos valores ou registre a decisão de importação antes de confirmar.');
@@ -272,7 +276,8 @@ export const aplicarImportacao = createServerFn({ method: 'POST' })
         resumo: { incluidos: plano.incluidos.length, alterados: plano.alterados.length,
           ausentes: plano.ausentes.length, inalterados: plano.inalterados,
           decisaoJustificada: data.decisaoJustificada.trim() || null,
-          acaoAusentes: 'substituir', vinculosMetas: vinculos },
+          acaoAusentes: 'substituir', vinculosMetas: vinculos,
+          linhasRejeitadasIgnoradas: previa.rejeitadas.filter(r => linhasIgnoradas.includes(r.linhaPlanilha)) },
       },
     });
     if (error) {

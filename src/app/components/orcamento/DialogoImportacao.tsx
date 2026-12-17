@@ -47,6 +47,7 @@ export function DialogoImportacao({
   const [erro, setErro] = useState<string | null>(null);
   const [decisao, setDecisao] = useState('');
   const [metasPorLinha, setMetasPorLinha] = useState<Record<string, string>>({});
+  const [linhasIgnoradas, setLinhasIgnoradas] = useState<number[]>([]);
 
   const carregar = async (f: File, aba?: string) => {
     if (f.size > LIMITE_MB * 1024 * 1024) {
@@ -64,6 +65,7 @@ export function DialogoImportacao({
       });
       setArquivo({ nome: f.name, dataUrl });
       setMetasPorLinha({});
+      setLinhasIgnoradas([]);
       const r = await lerPlanilha({ data: { projetoId, dataUrl, aba } });
       setPrevia(r);
     } catch (e) {
@@ -80,6 +82,7 @@ export function DialogoImportacao({
     setErro(null);
     try {
       setMetasPorLinha({});
+      setLinhasIgnoradas([]);
       setPrevia(await lerPlanilha({ data: { projetoId, dataUrl: arquivo.dataUrl, aba } }));
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Não foi possível ler a aba.');
@@ -105,6 +108,7 @@ export function DialogoImportacao({
           antes: previa.antes,
           decisaoJustificada: decisao,
           metasPorLinha,
+          linhasRejeitadasIgnoradas: linhasIgnoradas,
         },
       });
       await Promise.all(['projetos', 'organizacoes', 'organizacao'].map(key => query.invalidateQueries({ queryKey: [key] })));
@@ -129,7 +133,8 @@ export function DialogoImportacao({
     p.itens.some(i => i.divergencias.length > 0) || (rec?.ambiguos.length ?? 0) > 0
   );
   const exigeDecisao = !!p && (!!p.desacordoDeTotal || p.itens.some(i => i.divergencias.length > 0));
-  const leituraInvalida = !!p && (p.duplicadas.length > 0 || p.rejeitadas.length > 0);
+  const rejeitadasPendentes = p?.rejeitadas.some(r => !linhasIgnoradas.includes(r.linhaPlanilha)) ?? false;
+  const leituraInvalida = !!p && (p.duplicadas.length > 0 || rejeitadasPendentes);
   const escolherMeta = async (linha: number, metaId: string) => {
     if (!arquivo || !previa) return;
     const escolhas = { ...metasPorLinha, [linha]: metaId };
@@ -285,7 +290,7 @@ export function DialogoImportacao({
                 <Secao titulo="Comparação com o que já está no projeto">
                   <p>A confirmação substitui o orçamento vigente pelos itens desta aba. Total da nova proposta: <strong>{moeda(p!.somaDosItens)}</strong>. Confira a planilha completa antes de confirmar.</p>
                   {rec.ambiguos.length > 0 && <p role="alert">Itens duplicados no orçamento anterior serão arquivados com seus vínculos preservados. As novas linhas entrarão sem transferir execução entre itens.</p>}
-                  {leituraInvalida && <p role="alert">Corrija as linhas rejeitadas ou repetidas antes de substituir o orçamento.</p>}
+                  {leituraInvalida && <p role="alert">Revise as linhas rejeitadas e corrija as linhas repetidas antes de substituir o orçamento.</p>}
                   <span style={{ color: 'var(--success)' }}>{rec.incluidos.length} a incluir</span>
                   {' · '}
                   <span style={{ color: 'var(--warning-strong-text)' }}>{rec.alterados.length} a alterar</span>
@@ -326,10 +331,15 @@ export function DialogoImportacao({
 
               {p!.rejeitadas.length > 0 && (
                 <Secao titulo={`${p!.rejeitadas.length} linha(s) rejeitada(s)`} tom="alerta">
+                  <p>Marque cada linha que deseja ignorar. Ela não será importada; a confirmação substitui o orçamento vigente pelos itens aceitos da planilha.</p>
                   <ul className="flex flex-col gap-0.5">
                     {p!.rejeitadas.map(r => (
                       <li key={r.linhaPlanilha} style={{ fontSize: '0.74rem' }}>
-                        <strong style={{ fontFamily: 'var(--font-mono)' }}>linha {r.linhaPlanilha}</strong>: {r.motivo}
+                        <label className="flex items-start gap-2">
+                          <input type="checkbox" checked={linhasIgnoradas.includes(r.linhaPlanilha)} disabled={ocupado}
+                            onChange={e => { const marcada = e.target.checked; setLinhasIgnoradas(atuais => marcada ? [...atuais, r.linhaPlanilha] : atuais.filter(n => n !== r.linhaPlanilha)); }} />
+                          <span><strong style={{ fontFamily: 'var(--font-mono)' }}>Ignorar linha {r.linhaPlanilha}</strong>: {r.motivo}</span>
+                        </label>
                       </li>
                     ))}
                   </ul>
@@ -412,7 +422,8 @@ export function DialogoImportacao({
             {(leituraInvalida || metasPendentes || p!.itens.length === 0 || (exigeDecisao && !decisao.trim())) && (
               <p role="status" className="w-full text-xs" style={{ color: 'var(--danger)' }}>
                 Para importar: {[
-                  leituraInvalida && 'corrija as linhas rejeitadas ou repetidas e envie o arquivo novamente',
+                  rejeitadasPendentes && 'revise e marque as linhas rejeitadas que deseja ignorar',
+                  p!.duplicadas.length > 0 && 'corrija as linhas repetidas e envie o arquivo novamente',
                   metasPendentes && 'selecione as metas pendentes',
                   p!.itens.length === 0 && 'inclua ao menos um item válido',
                   exigeDecisao && !decisao.trim() && 'registre a decisão sobre as divergências',

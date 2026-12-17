@@ -161,7 +161,25 @@ test('zero digitado em linha sem descrição não é descartado como fórmula va
   assert.deepEqual(a.escritas, []);
 });
 
-test('prévia da planilha real de Nova Betel, sem gravar dados', { skip: !process.env.PLANILHA_ORCAMENTO_REAL }, async () => {
+test('somente linhas rejeitadas explicitamente revisadas podem ser ignoradas, com registro na importação', async () => {
+  const a = ambiente({ metas: [{ id: 'm1', projeto_id: 7, nome: 'Meta 1', ordem: 1 }] });
+  const dataUrl = arquivo([linha('Meta 1', 'Item válido'), ['Meta 1', '', '', '5.4', '', '', '', '', 0]]);
+  const previa = await a.api.lerPlanilha({ data: { projetoId: 7, dataUrl } });
+  const input = { projetoId: 7, dataUrl, nomeArquivo: 'teste.xlsx', aba: previa.aba, mapeamento: previa.mapeamento, linhaCabecalho: previa.linhaCabecalho, antes: previa.antes, decisaoJustificada: '' };
+  assert.deepEqual(previa.previa.rejeitadas.map(r => r.linhaPlanilha), [3]);
+  for (const linhasRejeitadasIgnoradas of [undefined, [], [2], [3, 3], [3, 999]]) {
+    await assert.rejects(a.api.aplicarImportacao({ data: { ...input, linhasRejeitadasIgnoradas } }), /linha rejeitada/i);
+    assert.deepEqual(a.escritas, []);
+  }
+  await a.api.aplicarImportacao({ data: { ...input, linhasRejeitadasIgnoradas: [3] } });
+  assert.equal(a.tabelas.orcamento_itens.length, 1);
+  assert.equal(a.tabelas.orcamento_itens[0].item, 'Item válido');
+  const resumo = a.escritas[0].payload.p_importacao.resumo;
+  assert.equal(resumo.linhasRejeitadasIgnoradas[0].linhaPlanilha, 3);
+  assert.match(resumo.linhasRejeitadasIgnoradas[0].motivo, /numeração/);
+});
+
+test('planilha real de Nova Betel: prévia e confirmação simulada sem gravar dados reais', { skip: !process.env.PLANILHA_ORCAMENTO_REAL }, async () => {
   // O projeto tem quatro metas cadastradas; a quinta só existe no arquivo.
   const a = ambiente({ metas: Array.from({ length: 4 }, (_, i) => ({ id: `meta-${i + 1}`, projeto_id: 7, nome: `Meta ${i + 1}`, ordem: i + 1 })) });
   const dataUrl = fs.readFileSync(process.env.PLANILHA_ORCAMENTO_REAL).toString('base64');
@@ -178,6 +196,12 @@ test('prévia da planilha real de Nova Betel, sem gravar dados', { skip: !proces
   }
   assert.deepEqual(previa.previa.itens.filter(i => i.divergencias.length).map(i => i.linhaPlanilha), []);
   assert.deepEqual(a.escritas, []);
+  await a.api.aplicarImportacao({ data: { projetoId: 7, dataUrl, nomeArquivo: 'teste.xlsx', aba: previa.aba,
+    mapeamento: previa.mapeamento, linhaCabecalho: previa.linhaCabecalho, antes: previa.antes,
+    decisaoJustificada: '', linhasRejeitadasIgnoradas: [49] } });
+  assert.equal(a.tabelas.orcamento_itens.length, 28);
+  assert.equal(a.tabelas.metas.length, 5);
+  assert.equal(a.escritas[0].payload.p_importacao.resumo.linhasRejeitadasIgnoradas[0].linhaPlanilha, 49);
 });
 
 test('nova planilha substitui itens ausentes, inclusive executados, sem somar versões e sem apagar registros', async () => {
