@@ -306,3 +306,14 @@ test('cadastro segue identificação, pessoas, localização e projetos sem perd
   assert.ok(pos.every(p=>p>=0));assert.deepEqual(pos,[...pos].sort((a,b)=>a-b));
   for(const valor of ['Agricultura Familiar','Produção','Belém/PA','ORG-1','Território'])assert.ok(html.includes(valor));
 });
+
+
+test('Gantt mantém metas e etapas sem datas visíveis', () => {
+  const { VisaoGantt } = carregarInterface('src/app/components/plano/VisaoGantt.tsx');
+  const metas = [{ id: 'm1', name: 'Meta existente', deliverables: [{ id: 'e1', name: 'Etapa existente', activities: [{ id: 'a1', name: 'Atividade existente', status: 'A iniciar' }] }] }];
+  const html = renderToStaticMarkup(React.createElement(VisaoGantt, { metas, riscos: [], escala: 'mes', recolhidos: new Set(), codigos: new Map(), alternarRecolhido() {}, aoAbrirEtapa() {}, aoAbrirAtividade() {}, aoAbrirAnexo() {} }));
+  assert.match(html, /Meta existente/);
+  assert.match(html, /Etapa existente/);
+  assert.match(html, /Atividade existente/);
+  assert.match(html, /não há datas/);
+});
