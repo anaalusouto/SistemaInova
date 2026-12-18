@@ -52,6 +52,7 @@ function carregarInterface(arquivo, { readOnly = false, org, project, listaState
     new Function('require', 'module', 'exports', code)(request => {
       if (request.endsWith('.css')) return {};
       if (request === '@tanstack/react-router') return { useRouter: () => ({ history: { back() {} } }), useCanGoBack: () => false };
+      if (request.startsWith('@/')) return load(path.resolve(__dirname, '..', 'src', request.slice(2)));
       if (!request.startsWith('.')) return require(request);
       const base = path.basename(request);
       if (mocks[base]) return mocks[base];
@@ -315,4 +316,25 @@ test('Gantt sem datas mostra mensagem e área vazia, sem listar metas', () => {
   assert.doesNotMatch(html, /Meta existente|Etapa existente|Atividade existente/);
   assert.match(html, /não há datas/);
   assert.match(html, /na Tabela/);
+});
+
+test('exclusão de orçamento oferece risco opcional mesmo sem etapas', () => {
+  const { DialogoExclusaoItem } = carregarInterface('src/app/components/orcamento/DialogoExclusaoItem.tsx');
+  const html = renderToStaticMarkup(React.createElement(DialogoExclusaoItem, {
+    item: { id: 'i1', descricao: 'Item', valorProposto: 100, valorExecutado: null }, etapas: [], aoFechar() {},
+  }));
+  assert.match(html, /Criar risco financeiro para esta exclusão \(opcional\)/);
+  assert.match(html, /Motivo da exclusão/);
+  assert.match(html, /Excluir do plano/);
+  assert.doesNotMatch(html, /Cadastre uma etapa/);
+});
+
+test('cabeçalho do projeto apresenta o status atual', () => {
+  const { ResumoProjetoTopo } = carregarInterface('src/app/components/project-tabs/ResumoProjetoTopo.tsx');
+  const html = renderToStaticMarkup(React.createElement(ResumoProjetoTopo, {
+    project: { id: 1, code: 'P1', name: 'Projeto', status: 'Em andamento', goals: [], risks: [], budgetExecuted: 0, budgetApproved: 0 },
+    aoRiscos() {}, aoDescricao() {}, aoPlano() {}, aoOrcamento() {}, aoParecer() {},
+  }));
+  assert.match(html, /STATUS DO PROJETO/);
+  assert.match(html, /Em andamento/);
 });

@@ -256,22 +256,23 @@ export const excluirNota = createServerFn({ method: 'POST' })
   });
 
 // ---------------------------------------------------------------------------
-// Exclusão lógica com risco (RF-040, RF-041, RN-032)
+// Exclusão lógica com risco opcional (RN-032)
 // ---------------------------------------------------------------------------
 
 export interface ExclusaoInput {
   itemId: string;
   motivo: string;
+  criarRisco?: boolean;
   /** Etapa REAL do Plano de Trabalho — o grupo da planilha não serve (RF-041). */
-  etapaId: string;
-  responsavel: string;
-  probabilidade: number;
-  impacto: number;
+  etapaId?: string;
+  responsavel?: string;
+  probabilidade?: number;
+  impacto?: number;
 }
 
 export const excluirItemDoPlano = createServerFn({ method: 'POST' })
   .validator((d: ExclusaoInput) => d)
-  .handler(async ({ data }): Promise<string> => {
+  .handler(async ({ data }): Promise<string | null> => {
     const sessao = await exigirEscrita();
     const supabaseAdmin = await getAdmin();
     if (sessao.escopo?.tipo === 'comunidade') await exigirAcessoRecurso(supabaseAdmin, sessao.escopo, 'itemOrcamento', data.itemId);
@@ -294,23 +295,28 @@ export const excluirItemDoPlano = createServerFn({ method: 'POST' })
       ]);
     }
 
-    // RF-041: sem etapa real e dados de risco válidos, a exclusão é impedida e
-    // os campos faltantes são explicados.
+    // Clientes antigos continuam criando risco; o novo formulário faz a escolha explícita.
+    const criarRisco = data.criarRisco !== false;
     const erros: string[] = [];
-    if (!data.motivo.trim()) erros.push('Informe o motivo da exclusão.');
-    if (!data.etapaId) erros.push('Selecione a etapa do Plano de Trabalho à qual o risco pertence.');
-    if (!data.responsavel.trim()) erros.push('Informe o responsável pelo risco.');
-    if (!(data.probabilidade >= 1 && data.probabilidade <= 5)) erros.push('A probabilidade deve ficar entre 1 e 5.');
-    if (!(data.impacto >= 1 && data.impacto <= 5)) erros.push('O impacto deve ficar entre 1 e 5.');
+    if (!data.motivo?.trim()) erros.push('Informe o motivo da exclusão.');
+    if (criarRisco && !data.etapaId) erros.push('Selecione a etapa do Plano de Trabalho à qual o risco pertence.');
+    if (criarRisco && !data.responsavel?.trim()) erros.push('Informe o responsável pelo risco.');
+    if (criarRisco && (!Number.isInteger(data.probabilidade) || data.probabilidade! < 1 || data.probabilidade! > 5)) erros.push('A probabilidade deve ficar entre 1 e 5.');
+    if (criarRisco && (!Number.isInteger(data.impacto) || data.impacto! < 1 || data.impacto! > 5)) erros.push('O impacto deve ficar entre 1 e 5.');
     if (erros.length) throw new OrcamentoInvalido(erros);
 
-    if (sessao.escopo?.tipo === 'comunidade') await exigirAcessoRecurso(supabaseAdmin, sessao.escopo, 'etapa', data.etapaId);
+    let riscoId: string | null = null;
+    let nomeEtapa = '';
+    if (criarRisco) {
+    if (sessao.escopo?.tipo === 'comunidade') await exigirAcessoRecurso(supabaseAdmin, sessao.escopo, 'etapa', data.etapaId!);
 
     const { data: etapa, error: erroEtapa } = await supabaseAdmin
       .from('etapas').select('id, meta_id, nome').eq('id', data.etapaId).single();
     if (erroEtapa || !etapa) {
       throw new OrcamentoInvalido(['A etapa selecionada não existe neste projeto.']);
     }
+    const { data: meta } = await supabaseAdmin.from('metas').select('id').eq('id', etapa.meta_id).eq('projeto_id', item.projeto_id).maybeSingle();
+    if (!meta) throw new OrcamentoInvalido(['A etapa selecionada não pertence a este projeto.']);
 
     // O risco nasce Aberto e a faixa sai da matriz — o banco calcula
     // severidade = probabilidade × impacto. Nada aqui atribui "Crítico" por
@@ -324,7 +330,7 @@ export const excluirItemDoPlano = createServerFn({ method: 'POST' })
         titulo: `Item excluído do orçamento: ${item.item}`,
         descricao: data.motivo.trim(),
         categoria: 'Financeiro',
-        responsavel: data.responsavel.trim(),
+        responsavel: data.responsavel!.trim(),
         probabilidade: data.probabilidade,
         impacto: data.impacto,
         status: 'Aberto',
@@ -333,6 +339,9 @@ export const excluirItemDoPlano = createServerFn({ method: 'POST' })
       .select('id')
       .single();
     if (erroRisco) throw new Error(`Não foi possível criar o risco: ${erroRisco.message}`);
+    riscoId = risco.id as string;
+    nomeEtapa = etapa.nome;
+    }
 
     const { error } = await supabaseAdmin
       .from('orcamento_itens')
@@ -341,21 +350,21 @@ export const excluirItemDoPlano = createServerFn({ method: 'POST' })
         motivo_exclusao: data.motivo.trim(),
         excluido_em: new Date().toISOString(),
         excluido_por: sessao.displayName,
-        risco_id: risco.id,
+        risco_id: riscoId,
       })
       .eq('id', data.itemId);
     if (error) {
       // Sem o item marcado, o risco ficaria solto falando de uma exclusão que
       // não aconteceu.
-      await supabaseAdmin.from('plano_riscos').delete().eq('id', risco.id);
+      if (riscoId) await supabaseAdmin.from('plano_riscos').delete().eq('id', riscoId);
       throw new Error(error.message);
     }
 
     await registrar(supabaseAdmin, data.itemId, 'exclusão', sessao.displayName, 'Ativo', 'Excluído', data.motivo.trim());
-    await registrar(supabaseAdmin, data.itemId, 'vínculo de risco', sessao.displayName, null, risco.id as string,
-      `Risco na etapa ${etapa.nome}, probabilidade ${data.probabilidade} × impacto ${data.impacto}`);
+    if (riscoId) await registrar(supabaseAdmin, data.itemId, 'vínculo de risco', sessao.displayName, null, riscoId,
+      `Risco na etapa ${nomeEtapa}, probabilidade ${data.probabilidade} × impacto ${data.impacto}`);
 
-    return risco.id as string;
+    return riscoId;
   });
 
 /**

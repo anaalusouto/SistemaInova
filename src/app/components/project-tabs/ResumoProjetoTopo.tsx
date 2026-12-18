@@ -1,5 +1,6 @@
 import { FileText, ShieldAlert } from "lucide-react";
-import type { Project } from "../../data/mockData";
+import type { Project, ProjectStatus } from "../../data/mockData";
+import { TagStatusProjeto } from "../portfolio/TagStatusProjeto";
 import { andamentoDoProjeto, riscoEmAberto, NAO_CALCULADO } from "../../lib/planoTrabalho";
 
 export function ResumoProjetoTopo({
@@ -10,6 +11,7 @@ export function ResumoProjetoTopo({
   aoOrcamento,
   aoParecer,
   bloqueado = false,
+  aoAlterarStatus,
 }: {
   project: Project;
   aoRiscos: () => void;
@@ -18,6 +20,7 @@ export function ResumoProjetoTopo({
   aoOrcamento: () => void;
   aoParecer: () => void;
   bloqueado?: boolean;
+  aoAlterarStatus?: (status: ProjectStatus) => Promise<void>;
 }) {
   const moeda = (n: number) => n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const andamento = andamentoDoProjeto(
@@ -26,12 +29,15 @@ export function ResumoProjetoTopo({
   const abertos = project.risks.filter(riscoEmAberto).length;
   return (
     <div className="project-summary-grid px-4 sm:px-6 py-4 items-center gap-4">
+      <div className="min-w-0">
       <button type="button" onClick={aoDescricao} aria-label="Projeto: abrir descrição" className="project-summary-link min-w-0 text-left">
         <span className="project-summary-label">Projeto</span>
         <span className="block text-sm break-words leading-snug">
           {project.code} · {project.name}
         </span>
       </button>
+      <div className="mt-2"><span className="project-summary-label">STATUS DO PROJETO</span><TagStatusProjeto status={project.status} nomeProjeto={project.name} aoAlterar={bloqueado ? undefined : aoAlterarStatus} /></div>
+      </div>
       <button type="button" onClick={aoPlano} aria-label="Andamento: abrir plano de trabalho" className="project-summary-link text-left">
         <span className="project-summary-label">ANDAMENTO</span>
         <span className="flex items-center gap-2 text-sm font-semibold tabular-nums">

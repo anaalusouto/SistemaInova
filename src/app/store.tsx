@@ -191,7 +191,7 @@ type Ctx = {
 
   // Orçamento (RF-030, RF-039, RF-040, RF-041)
   saveExecucao: (input: ExecucaoInput) => Promise<void>;
-  excluirItemOrcamento: (input: ExclusaoInput) => Promise<string>;
+  excluirItemOrcamento: (input: ExclusaoInput) => Promise<string | null>;
   reverterItemOrcamento: (itemId: string, motivo: string) => Promise<void>;
   // Notas fiscais (RF04.3): o executado do item é a soma delas.
   createNota: (input: NotaInput) => Promise<string>;

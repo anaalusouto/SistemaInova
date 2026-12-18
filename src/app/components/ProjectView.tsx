@@ -14,6 +14,7 @@ import { DocumentosRegistro } from "./DocumentosRegistro";
 import { NavegacaoModulo } from './NavegacaoModulo';
 import { navegarSemPendencias } from './PendenciasModulo';
 import { ParecerOrganizacao } from './organizacoes/ParecerOrganizacao';
+import { useAuth } from '../auth/authStore';
 import "./project-responsive.css";
 
 const tabs = [
@@ -41,7 +42,8 @@ export function ProjectView({
   abaAtual,
   aoMudarAba,
 }: ProjectViewProps) {
-  const { getProject } = useStore();
+  const { getProject, updateProject } = useStore();
+  const { readOnly } = useAuth();
   const project = getProject(initial.id) ?? initial;
   const [abaLocal, setAbaLocal] = useState<AbaProjeto>("plano");
   const [pedidoVisao, setPedidoVisao] = useState<PedidoVisaoPlano | null>(null);
@@ -83,6 +85,7 @@ export function ProjectView({
         >
           <ResumoProjetoTopo
             project={project}
+            aoAlterarStatus={readOnly ? undefined : status => updateProject(project.id, { status })}
             aoDescricao={() => mudarAba("descricao")}
             aoPlano={() => {
               if (haPendencias) {

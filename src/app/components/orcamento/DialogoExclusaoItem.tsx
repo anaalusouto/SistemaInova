@@ -1,11 +1,8 @@
 /**
- * Exclusão lógica de item do plano, com risco obrigatório (RF-040, RF-041).
+ * Exclusão lógica de item do plano, com risco opcional.
  *
- * Tirar um item do orçamento não é um ato administrativo neutro: significa que
- * algo previsto não vai acontecer, e isso é um risco para o projeto. Por isso o
- * documento exige, no mesmo passo, etapa real do Plano de Trabalho,
- * responsável, probabilidade e impacto — sem esses dados a exclusão é
- * impedida, e a tela diz quais campos faltam.
+ * O motivo é registrado no histórico. Quando necessário, a equipe também
+ * pode criar um risco financeiro vinculado a uma etapa do projeto.
  *
  * A etapa é escolhida à mão de propósito: o grupo orçamentário da planilha NÃO
  * é automaticamente uma etapa do plano (RF-041), e adivinhar a correspondência
@@ -62,6 +59,7 @@ export function DialogoExclusaoItem({
   const { excluirItemOrcamento } = useStore();
   const pessoas = usePeople();
   const [motivo, setMotivo] = useState('');
+  const [criarRisco, setCriarRisco] = useState(false);
   const [etapaId, setEtapaId] = useState('');
   const [responsavel, setResponsavel] = useState('');
   const [probabilidade, setProbabilidade] = useState(3);
@@ -82,14 +80,14 @@ export function DialogoExclusaoItem({
   const salvar = async () => {
     const problemas: string[] = [];
     if (!motivo.trim()) problemas.push('Informe o motivo da exclusão.');
-    if (!etapaId) problemas.push('Selecione a etapa do Plano de Trabalho à qual o risco pertence.');
-    if (!responsavel.trim()) problemas.push('Informe o responsável pelo risco.');
+    if (criarRisco && !etapaId) problemas.push('Selecione a etapa do Plano de Trabalho à qual o risco pertence.');
+    if (criarRisco && !responsavel.trim()) problemas.push('Informe o responsável pelo risco.');
     if (problemas.length) { setErros(problemas); return; }
 
     setSalvando(true);
     try {
-      await excluirItemOrcamento({ itemId: item.id, motivo, etapaId, responsavel, probabilidade, impacto });
-      toast.success('Item excluído do plano e risco registrado.');
+      await excluirItemOrcamento({ itemId: item.id, motivo, criarRisco, etapaId, responsavel, probabilidade, impacto });
+      toast.success(criarRisco ? 'Item excluído do plano e risco registrado.' : 'Item excluído do plano.');
       aoFechar();
     } catch (e) {
       setErros([e instanceof Error ? e.message : 'Não foi possível excluir.']);
@@ -115,35 +113,23 @@ export function DialogoExclusaoItem({
       );
     }
 
-    if (semEtapas) {
-      return (
-        <>
-          <Erros erros={[
-            'Este projeto ainda não tem etapas no Plano de Trabalho.',
-            'O risco da exclusão precisa pertencer a uma etapa real — cadastre a estrutura antes.',
-          ]} />
-          <div className="flex justify-end">
-            <button onClick={aoFechar} className="px-3 py-1.5 rounded-md border text-[12.5px]" style={{ borderColor: 'var(--border)', color: 'var(--ink-3)' }}>
-              Voltar
-            </button>
-          </div>
-        </>
-      );
-    }
-
     return (
       <>
         <Erros erros={erros} />
 
-        <Campo rotulo="Motivo da exclusão" obrigatorio dica="Vira a descrição do risco registrado.">
+        <Campo rotulo="Motivo da exclusão" obrigatorio dica="O motivo fica registrado no histórico do item.">
           <AreaTexto valor={motivo} aoMudar={setMotivo} linhas={3} />
         </Campo>
 
-        <fieldset className="border rounded-lg p-3 flex flex-col gap-3" style={{ borderColor: 'var(--line-1)' }}>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={criarRisco} onChange={e => setCriarRisco(e.target.checked)} /> Criar risco financeiro para esta exclusão (opcional)
+        </label>
+        {criarRisco && <fieldset className="border rounded-lg p-3 flex flex-col gap-3" style={{ borderColor: 'var(--line-1)' }}>
           <legend style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--ink-4)', padding: '0 6px' }}>
             Risco orçamentário
           </legend>
 
+          {semEtapas && <p role="alert" className="text-sm">Cadastre uma etapa no Plano de Trabalho para registrar o risco.</p>}
           <Campo
             rotulo="Etapa do Plano de Trabalho"
             obrigatorio
@@ -193,12 +179,12 @@ export function DialogoExclusaoItem({
               {faixa}
             </span>
           </div>
-        </fieldset>
+        </fieldset>}
 
         <Acoes aoCancelar={aoFechar} aoSalvar={salvar} salvando={salvando} rotuloSalvar="Excluir do plano" />
       </>
     );
-  }, [temExecucao, semEtapas, erros, motivo, etapaId, responsavel, probabilidade, impacto, salvando, etapas, pessoas]);
+  }, [temExecucao, semEtapas, criarRisco, erros, motivo, etapaId, responsavel, probabilidade, impacto, salvando, etapas, pessoas]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(15,23,42,.5)' }} onClick={aoFechar}>
